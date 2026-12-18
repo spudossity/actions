@@ -71,3 +71,43 @@ jobs:
 ```
 
 Use `secrets: inherit` to let the callee job's `environment: ${{ inputs.environment }}` resolve environment-scoped `AZURE_*` secrets. The `state-*` inputs are optional: when omitted, the `deploy` job falls back to the environment's `vars.TF_STATE_RESOURCE_GROUP`, `vars.TF_STATE_STORAGE_ACCOUNT`, and `vars.TF_STATE_CONTAINER` (container defaults to `tfstate`). Callers may still pass the state inputs explicitly.
+
+### `.github/workflows/release.yml`
+
+SemVer releases with `googleapis/release-please-action` (`v5.0.3`). Pushes to `main` open or update one rolling Release PR (`CHANGELOG.md` + `.release-please-manifest.json`). Nothing auto-merges: the `vX.Y.Z` tag and GitHub Release are created only after the Release PR is merged.
+
+Each caller repo needs `release-please-config.json` (set `bootstrap-sha` to the commit of its current release) and `.release-please-manifest.json` (its current version), plus a thin caller:
+
+```yaml
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    uses: spudossity/actions/.github/workflows/release.yml@<commit-sha> # spudossity/actions
+```
+
+Inputs `config-file`, `manifest-file`, and `target-branch` are optional (defaults `release-please-config.json`, `.release-please-manifest.json`, `main`). Outputs: `release_created`, `tag_name`, `sha`. Pass an optional `token` secret to override `GITHUB_TOKEN`.
+
+This repo calls the workflow from `.github/workflows/release-repo.yml` via `./.github/workflows/release.yml`.
+
+Prerequisite: enable **Settings -> Actions -> General -> Workflow permissions -> "Allow GitHub Actions to create and approve pull requests"** for the repo or org.
+
+## Conventional Commits
+
+Commits on `main` must use [Conventional Commits](https://www.conventionalcommits.org/) prefixes so release-please computes the right bump:
+
+| Prefix | Bump |
+| --- | --- |
+| `fix:` | patch |
+| `feat:` | minor |
+| `feat!:` or `BREAKING CHANGE:` | minor while `0.x`, major from `1.0.0` |
