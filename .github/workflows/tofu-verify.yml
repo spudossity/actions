@@ -1,0 +1,138 @@
+name: OpenTofu & Terragrunt Verify
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Root directory containing IaC code.
+        required: false
+        type: string
+        default: '.'
+      modules-path:
+        description: Path to OpenTofu modules relative to working-directory.
+        required: false
+        type: string
+        default: 'modules'
+      live-path:
+        description: Path to Terragrunt live units relative to working-directory.
+        required: false
+        type: string
+        default: 'live'
+      trivy-severity:
+        description: Comma-separated Trivy severities that fail the build.
+        required: false
+        type: string
+        default: 'HIGH,CRITICAL'
+      opentofu-version:
+        description: OpenTofu version override.
+        required: false
+        type: string
+        default: '1.13.12'
+      terragrunt-version:
+        description: Terragrunt version override.
+        required: false
+        type: string
+        default: '1.2.4'
+      tflint-version:
+        description: TFLint version override.
+        required: false
+        type: string
+        default: '0.66.0'
+      trivy-version:
+        description: Trivy version override.
+        required: false
+        type: string
+        default: '0.77.0'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup IaC toolchain
+        uses: spudossity/actions/actions/setup-iac@main
+        with:
+          opentofu-version: ${{ inputs.opentofu-version }}
+          terragrunt-version: ${{ inputs.terragrunt-version }}
+          tflint-version: ${{ inputs.tflint-version }}
+
+      - name: OpenTofu format check
+        run: tofu fmt -check -recursive -diff
+
+      - name: Terragrunt HCL format check
+        run: terragrunt hcl fmt --check --diff
+
+      - name: Terragrunt HCL validate
+        env:
+          LIVE_PATH: ${{ inputs.live-path }}
+        run: |
+          set -euo pipefail
+          if [[ ! -d "$LIVE_PATH" ]]; then
+            echo "::error::Terragrunt live path not found: ${LIVE_PATH}"
+            exit 1
+          fi
+          (
+            cd "$LIVE_PATH"
+            terragrunt hcl validate
+          )
+
+      - name: OpenTofu validate and test modules
+        env:
+          MODULES_PATH: ${{ inputs.modules-path }}
+        run: |
+          set -euo pipefail
+          if [[ ! -d "$MODULES_PATH" ]]; then
+            echo "::error::OpenTofu modules path not found: ${MODULES_PATH}"
+            exit 1
+          fi
+
+          mapfile -t MODULE_DIRS < <(
+            find "$MODULES_PATH" \
+              -type d \( -name .terraform -o -name .terragrunt-cache \) -prune -o \
+              -type f -name '*.tf' -exec dirname {} \; | sort -u
+          )
+
+          if [[ ${#MODULE_DIRS[@]} -eq 0 ]]; then
+            echo "::error::No OpenTofu modules found under ${MODULES_PATH}"
+            exit 1
+          fi
+
+          for dir in "${MODULE_DIRS[@]}"; do
+            echo "::group::Validate & test ${dir}"
+            (
+              cd "$dir"
+              tofu init -backend=false -input=false
+              tofu validate
+              tofu test
+            )
+            echo "::endgroup::"
+          done
+
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tflint --init
+          tflint --recursive
+
+      - name: Trivy config scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v${{ inputs.trivy-version }}
+          scan-type: config
+          scan-ref: ${{ inputs.working-directory }}
+          severity: ${{ inputs.trivy-severity }}
+          exit-code: '1'
+          format: table
+          skip-dirs: .terragrunt-cache,.terraform
+          hide-progress: 'true'

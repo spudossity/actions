@@ -1,0 +1,161 @@
+name: OpenTofu & Terragrunt Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: Target GitHub environment name (e.g., dev).
+        required: true
+        type: string
+      working-directory:
+        description: Terragrunt environment directory (e.g., live/dev).
+        required: true
+        type: string
+      action:
+        description: Terragrunt action to run (plan or apply).
+        required: true
+        type: string
+      state-resource-group:
+        description: Azure resource group holding remote state storage.
+        required: false
+        type: string
+        default: ''
+      state-storage-account:
+        description: Azure storage account holding remote state.
+        required: false
+        type: string
+        default: ''
+      state-container:
+        description: Azure blob container holding remote state (falls back to vars.TF_STATE_CONTAINER, then 'tfstate').
+        required: false
+        type: string
+        default: ''
+      opentofu-version:
+        description: OpenTofu version override.
+        required: false
+        type: string
+        default: '1.13.12'
+      terragrunt-version:
+        description: Terragrunt version override.
+        required: false
+        type: string
+        default: '1.2.4'
+    secrets:
+      AZURE_CLIENT_ID:
+        description: Azure OIDC client ID.
+        required: false
+      AZURE_TENANT_ID:
+        description: Azure OIDC tenant ID.
+        required: false
+      AZURE_SUBSCRIPTION_ID:
+        description: Azure subscription ID.
+        required: false
+    outputs:
+      configured:
+        description: Whether Azure OIDC and remote state inputs were configured ('true' or 'false').
+        value: ${{ jobs.deploy.outputs.configured }}
+      result:
+        description: Outcome ('planned', 'applied', or 'skipped-unconfigured').
+        value: ${{ jobs.deploy.outputs.result }}
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: iac-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    outputs:
+      configured: ${{ steps.preflight.outputs.configured }}
+      result: ${{ steps.run.outputs.result || steps.preflight.outputs.result }}
+    steps:
+      - name: Preflight Azure OIDC and state configuration
+        id: preflight
+        shell: bash
+        env:
+          DEPLOY_ACTION: ${{ inputs.action }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          TF_STATE_RESOURCE_GROUP: ${{ inputs.state-resource-group || vars.TF_STATE_RESOURCE_GROUP }}
+          TF_STATE_STORAGE_ACCOUNT: ${{ inputs.state-storage-account || vars.TF_STATE_STORAGE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+
+          case "$DEPLOY_ACTION" in
+            plan|apply) ;;
+            *)
+              echo "::error::Invalid action '${DEPLOY_ACTION}'. Expected 'plan' or 'apply'."
+              exit 1
+              ;;
+          esac
+
+          missing=()
+          [[ -z "${AZURE_CLIENT_ID}" ]] && missing+=("secrets.AZURE_CLIENT_ID")
+          [[ -z "${AZURE_TENANT_ID}" ]] && missing+=("secrets.AZURE_TENANT_ID")
+          [[ -z "${AZURE_SUBSCRIPTION_ID}" ]] && missing+=("secrets.AZURE_SUBSCRIPTION_ID")
+          [[ -z "${TF_STATE_RESOURCE_GROUP}" ]] && missing+=("inputs.state-resource-group")
+          [[ -z "${TF_STATE_STORAGE_ACCOUNT}" ]] && missing+=("inputs.state-storage-account")
+
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            missing_list="$(printf '%s, ' "${missing[@]}")"
+            missing_list="${missing_list%, }"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            if [[ "$DEPLOY_ACTION" == "plan" ]]; then
+              echo "::notice::Skipping plan — missing Azure OIDC or remote state configuration: ${missing_list}"
+              echo "result=skipped-unconfigured" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Cannot run apply — missing Azure OIDC or remote state configuration: ${missing_list}"
+            exit 1
+          fi
+
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        if: steps.preflight.outputs.configured == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup IaC toolchain
+        if: steps.preflight.outputs.configured == 'true'
+        uses: spudossity/actions/actions/setup-iac@main
+        with:
+          opentofu-version: ${{ inputs.opentofu-version }}
+          terragrunt-version: ${{ inputs.terragrunt-version }}
+
+      - name: Azure login (OIDC)
+        if: steps.preflight.outputs.configured == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run Terragrunt
+        id: run
+        if: steps.preflight.outputs.configured == 'true'
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          DEPLOY_ACTION: ${{ inputs.action }}
+          ARM_USE_OIDC: 'true'
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          TF_STATE_RESOURCE_GROUP: ${{ inputs.state-resource-group || vars.TF_STATE_RESOURCE_GROUP }}
+          TF_STATE_STORAGE_ACCOUNT: ${{ inputs.state-storage-account || vars.TF_STATE_STORAGE_ACCOUNT }}
+          TF_STATE_CONTAINER: ${{ inputs.state-container || vars.TF_STATE_CONTAINER || 'tfstate' }}
+        run: |
+          set -euo pipefail
+          if [[ "$DEPLOY_ACTION" == "plan" ]]; then
+            terragrunt run --all plan --non-interactive -- -input=false -lock=false
+            echo "result=planned" >> "$GITHUB_OUTPUT"
+          else
+            terragrunt run --all apply --non-interactive -- -auto-approve -input=false
+            echo "result=applied" >> "$GITHUB_OUTPUT"
+          fi

@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run actionlint
+        uses: reviewdog/action-actionlint@baca625080939c679f32b67cc19d618524b0adc2 # v1.85.2
+        with:
+          reporter: local
+          filter_mode: nofilter
+          fail_level: error
+
+      - name: Test setup-iac composite action
+        id: setup
+        uses: ./actions/setup-iac
+
+      - name: Verify installed toolchain and outputs
+        shell: bash
+        env:
+          OUT_TOFU: ${{ steps.setup.outputs.opentofu-version }}
+          OUT_TG: ${{ steps.setup.outputs.terragrunt-version }}
+          OUT_TFLINT: ${{ steps.setup.outputs.tflint-version }}
+        run: |
+          set -euo pipefail
+          test "${TG_TF_PATH}" = "tofu"
+          test "${OUT_TOFU}" = "1.13.12"
+          test "${OUT_TG}" = "1.2.4"
+          test "${OUT_TFLINT}" = "0.66.0"
+          command -v tofu
+          command -v terragrunt
+          command -v tflint
+          tofu version | grep -F "v${OUT_TOFU}"
+          terragrunt --version | grep -F "v${OUT_TG}"
+          tflint --version | grep -F "TFLint version ${OUT_TFLINT}"
