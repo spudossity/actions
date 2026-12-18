@@ -52,6 +52,13 @@ runs:
         TFLINT_VER="${TFLINT_VERSION#v}"
         TRIVY_VER="${TRIVY_VERSION#v}"
 
+        for entry in "opentofu-version=${TOFU_VER}" "terragrunt-version=${TG_VER}" "tflint-version=${TFLINT_VER}" "trivy-version=${TRIVY_VER}"; do
+          if [[ ! "${entry#*=}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid ${entry%%=*} '${entry#*=}': expected MAJOR.MINOR.PATCH (e.g. 1.13.12)."
+            exit 1
+          fi
+        done
+
         case "$(uname -m)" in
           x86_64)
             ARCH="amd64"
@@ -72,27 +79,45 @@ runs:
         trap 'rm -rf "$WORK_DIR"' EXIT
         mkdir -p "$BIN_DIR"
 
-        curl -fsSL --retry 3 --retry-delay 2 \
-          "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/tofu_${TOFU_VER}_linux_${ARCH}.tar.gz" \
-          -o "${WORK_DIR}/tofu.tar.gz"
-        tar -xzf "${WORK_DIR}/tofu.tar.gz" -C "$WORK_DIR" tofu
+        fetch() {
+          curl -fsSL --retry 3 --retry-delay 2 "$1" -o "${WORK_DIR}/$2"
+        }
+
+        # Fail unless the downloaded file is listed in the release checksum file and matches it.
+        verify() {
+          local file="$1" sums="$2"
+          if ! awk -v f="$file" '$2 == f { found = 1 } END { exit !found }' "${WORK_DIR}/${sums}"; then
+            echo "::error::${file} is not listed in ${sums}."
+            exit 1
+          fi
+          (cd "$WORK_DIR" && sha256sum -c --ignore-missing "$sums")
+        }
+
+        TOFU_ARCHIVE="tofu_${TOFU_VER}_linux_${ARCH}.tar.gz"
+        fetch "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/${TOFU_ARCHIVE}" "$TOFU_ARCHIVE"
+        fetch "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/tofu_${TOFU_VER}_SHA256SUMS" tofu_SHA256SUMS
+        verify "$TOFU_ARCHIVE" tofu_SHA256SUMS
+        tar -xzf "${WORK_DIR}/${TOFU_ARCHIVE}" -C "$WORK_DIR" tofu
         install -m 0755 "${WORK_DIR}/tofu" "${BIN_DIR}/tofu"
 
-        curl -fsSL --retry 3 --retry-delay 2 \
-          "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VER}/terragrunt_linux_${ARCH}" \
-          -o "${WORK_DIR}/terragrunt"
-        install -m 0755 "${WORK_DIR}/terragrunt" "${BIN_DIR}/terragrunt"
+        TG_BIN="terragrunt_linux_${ARCH}"
+        fetch "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VER}/${TG_BIN}" "$TG_BIN"
+        fetch "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VER}/SHA256SUMS" terragrunt_SHA256SUMS
+        verify "$TG_BIN" terragrunt_SHA256SUMS
+        install -m 0755 "${WORK_DIR}/${TG_BIN}" "${BIN_DIR}/terragrunt"
 
-        curl -fsSL --retry 3 --retry-delay 2 \
-          "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VER}/tflint_linux_${ARCH}.zip" \
-          -o "${WORK_DIR}/tflint.zip"
-        unzip -qo "${WORK_DIR}/tflint.zip" tflint -d "$WORK_DIR"
+        TFLINT_ARCHIVE="tflint_linux_${ARCH}.zip"
+        fetch "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VER}/${TFLINT_ARCHIVE}" "$TFLINT_ARCHIVE"
+        fetch "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VER}/checksums.txt" tflint_checksums.txt
+        verify "$TFLINT_ARCHIVE" tflint_checksums.txt
+        unzip -qo "${WORK_DIR}/${TFLINT_ARCHIVE}" tflint -d "$WORK_DIR"
         install -m 0755 "${WORK_DIR}/tflint" "${BIN_DIR}/tflint"
 
-        curl -fsSL --retry 3 --retry-delay 2 \
-          "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/trivy_${TRIVY_VER}_Linux-${TRIVY_ARCH}.tar.gz" \
-          -o "${WORK_DIR}/trivy.tar.gz"
-        tar -xzf "${WORK_DIR}/trivy.tar.gz" -C "$WORK_DIR" trivy
+        TRIVY_ARCHIVE="trivy_${TRIVY_VER}_Linux-${TRIVY_ARCH}.tar.gz"
+        fetch "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/${TRIVY_ARCHIVE}" "$TRIVY_ARCHIVE"
+        fetch "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/trivy_${TRIVY_VER}_checksums.txt" trivy_checksums.txt
+        verify "$TRIVY_ARCHIVE" trivy_checksums.txt
+        tar -xzf "${WORK_DIR}/${TRIVY_ARCHIVE}" -C "$WORK_DIR" trivy
         install -m 0755 "${WORK_DIR}/trivy" "${BIN_DIR}/trivy"
 
         echo "$BIN_DIR" >> "$GITHUB_PATH"

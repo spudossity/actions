@@ -119,6 +119,8 @@ jobs:
           done
 
       - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tflint --init

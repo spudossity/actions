@@ -26,10 +26,10 @@ on:
         type: string
         default: ''
       state-container:
-        description: Azure blob container holding remote state.
+        description: Azure blob container holding remote state (falls back to vars.TF_STATE_CONTAINER, then 'tfstate').
         required: false
         type: string
-        default: 'tfstate'
+        default: ''
       opentofu-version:
         description: OpenTofu version override.
         required: false
@@ -82,8 +82,8 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          TF_STATE_RESOURCE_GROUP: ${{ inputs.state-resource-group }}
-          TF_STATE_STORAGE_ACCOUNT: ${{ inputs.state-storage-account }}
+          TF_STATE_RESOURCE_GROUP: ${{ inputs.state-resource-group || vars.TF_STATE_RESOURCE_GROUP }}
+          TF_STATE_STORAGE_ACCOUNT: ${{ inputs.state-storage-account || vars.TF_STATE_STORAGE_ACCOUNT }}
         run: |
           set -euo pipefail
 
@@ -147,9 +147,9 @@ jobs:
           ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          TF_STATE_RESOURCE_GROUP: ${{ inputs.state-resource-group }}
-          TF_STATE_STORAGE_ACCOUNT: ${{ inputs.state-storage-account }}
-          TF_STATE_CONTAINER: ${{ inputs.state-container }}
+          TF_STATE_RESOURCE_GROUP: ${{ inputs.state-resource-group || vars.TF_STATE_RESOURCE_GROUP }}
+          TF_STATE_STORAGE_ACCOUNT: ${{ inputs.state-storage-account || vars.TF_STATE_STORAGE_ACCOUNT }}
+          TF_STATE_CONTAINER: ${{ inputs.state-container || vars.TF_STATE_CONTAINER || 'tfstate' }}
         run: |
           set -euo pipefail
           if [[ "$DEPLOY_ACTION" == "plan" ]]; then

@@ -17,6 +17,10 @@ Shared GitHub Actions composite actions and reusable workflows for `spudossity`.
 
 Installs pinned OpenTofu, Terragrunt, TFLint, and Trivy binaries onto `PATH` and sets `TG_TF_PATH=tofu`.
 
+Each downloaded release archive or binary is verified against its official release SHA256 checksum file, and version inputs must be `MAJOR.MINOR.PATCH`.
+
+The reusable workflows reference `spudossity/actions/actions/setup-iac@main`: a `uses:` ref cannot take `${{ inputs.* }}`, and a local `./actions/setup-iac` path would resolve against the caller repository under `workflow_call`. Pin this reference to a release tag or SHA once `v1` is cut.
+
 ```yaml
 - uses: spudossity/actions/actions/setup-iac@main
 ```
@@ -50,11 +54,7 @@ jobs:
       environment: dev
       working-directory: live/dev
       action: plan
-      state-resource-group: ${{ vars.TF_STATE_RESOURCE_GROUP }}
-      state-storage-account: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
-      state-container: ${{ vars.TF_STATE_CONTAINER || 'tfstate' }}
-    secrets:
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+    secrets: inherit
 ```
+
+Use `secrets: inherit` to let the callee job's `environment: ${{ inputs.environment }}` resolve environment-scoped `AZURE_*` secrets. The `state-*` inputs are optional: when omitted, the `deploy` job falls back to the environment's `vars.TF_STATE_RESOURCE_GROUP`, `vars.TF_STATE_STORAGE_ACCOUNT`, and `vars.TF_STATE_CONTAINER` (container defaults to `tfstate`). Callers may still pass the state inputs explicitly.
