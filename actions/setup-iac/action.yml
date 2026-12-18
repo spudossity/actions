@@ -1,5 +1,5 @@
 name: Setup IaC Toolchain
-description: Install pinned OpenTofu, Terragrunt, TFLint, and Trivy binaries and configure Terragrunt to use OpenTofu.
+description: Install pinned OpenTofu, Terragrunt, and TFLint and configure Terragrunt to use OpenTofu. Trivy is provided by aquasecurity/trivy-action in tofu-verify.yml.
 
 inputs:
   opentofu-version:
@@ -14,60 +14,69 @@ inputs:
     description: TFLint version to install (without leading v).
     required: false
     default: '0.66.0'
-  trivy-version:
-    description: Trivy version to install (without leading v).
-    required: false
-    default: '0.77.0'
 
 outputs:
   opentofu-version:
     description: Resolved OpenTofu version.
-    value: ${{ steps.install.outputs.opentofu-version }}
+    value: ${{steps.versions.outputs.opentofu-version}}
   terragrunt-version:
     description: Resolved Terragrunt version.
-    value: ${{ steps.install.outputs.terragrunt-version }}
+    value: ${{steps.versions.outputs.terragrunt-version}}
   tflint-version:
     description: Resolved TFLint version.
-    value: ${{ steps.install.outputs.tflint-version }}
-  trivy-version:
-    description: Resolved Trivy version.
-    value: ${{ steps.install.outputs.trivy-version }}
+    value: ${{steps.versions.outputs.tflint-version}}
 
 runs:
   using: composite
   steps:
-    - name: Install OpenTofu, Terragrunt, TFLint, and Trivy
-      id: install
+    - name: Validate version inputs
+      id: versions
       shell: bash
       env:
-        OPENTOFU_VERSION: ${{ inputs.opentofu-version }}
-        TERRAGRUNT_VERSION: ${{ inputs.terragrunt-version }}
-        TFLINT_VERSION: ${{ inputs.tflint-version }}
-        TRIVY_VERSION: ${{ inputs.trivy-version }}
+        OPENTOFU_VERSION: ${{inputs.opentofu-version}}
+        TERRAGRUNT_VERSION: ${{inputs.terragrunt-version}}
+        TFLINT_VERSION: ${{inputs.tflint-version}}
       run: |
         set -euo pipefail
 
         TOFU_VER="${OPENTOFU_VERSION#v}"
         TG_VER="${TERRAGRUNT_VERSION#v}"
         TFLINT_VER="${TFLINT_VERSION#v}"
-        TRIVY_VER="${TRIVY_VERSION#v}"
 
-        for entry in "opentofu-version=${TOFU_VER}" "terragrunt-version=${TG_VER}" "tflint-version=${TFLINT_VER}" "trivy-version=${TRIVY_VER}"; do
+        for entry in "opentofu-version=${TOFU_VER}" "terragrunt-version=${TG_VER}" "tflint-version=${TFLINT_VER}"; do
           if [[ ! "${entry#*=}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Invalid ${entry%%=*} '${entry#*=}': expected MAJOR.MINOR.PATCH (e.g. 1.13.12)."
             exit 1
           fi
         done
 
+        {
+          echo "opentofu-version=${TOFU_VER}"
+          echo "terragrunt-version=${TG_VER}"
+          echo "tflint-version=${TFLINT_VER}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Setup OpenTofu
+      uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+      with:
+        tofu_version: ${{steps.versions.outputs.opentofu-version}}
+        tofu_wrapper: false
+
+    - name: Setup TFLint
+      uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+      with:
+        tflint_version: ${{steps.versions.outputs.tflint-version}}
+
+    - name: Install Terragrunt
+      shell: bash
+      env:
+        TG_VER: ${{steps.versions.outputs.terragrunt-version}}
+      run: |
+        set -euo pipefail
+
         case "$(uname -m)" in
-          x86_64)
-            ARCH="amd64"
-            TRIVY_ARCH="64bit"
-            ;;
-          aarch64|arm64)
-            ARCH="arm64"
-            TRIVY_ARCH="ARM64"
-            ;;
+          x86_64) ARCH="amd64" ;;
+          aarch64|arm64) ARCH="arm64" ;;
           *)
             echo "::error::Unsupported runner architecture: $(uname -m)"
             exit 1
@@ -76,62 +85,29 @@ runs:
 
         BIN_DIR="${RUNNER_TEMP}/iac-bin"
         WORK_DIR="$(mktemp -d)"
-        trap 'rm -rf "$WORK_DIR"' EXIT
-        mkdir -p "$BIN_DIR"
-
-        fetch() {
-          curl -fsSL --retry 3 --retry-delay 2 "$1" -o "${WORK_DIR}/$2"
-        }
-
-        # Fail unless the downloaded file is listed in the release checksum file and matches it.
-        verify() {
-          local file="$1" sums="$2"
-          if ! awk -v f="$file" '$2 == f { found = 1 } END { exit !found }' "${WORK_DIR}/${sums}"; then
-            echo "::error::${file} is not listed in ${sums}."
-            exit 1
-          fi
-          (cd "$WORK_DIR" && sha256sum -c --ignore-missing "$sums")
-        }
-
-        TOFU_ARCHIVE="tofu_${TOFU_VER}_linux_${ARCH}.tar.gz"
-        fetch "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/${TOFU_ARCHIVE}" "$TOFU_ARCHIVE"
-        fetch "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VER}/tofu_${TOFU_VER}_SHA256SUMS" tofu_SHA256SUMS
-        verify "$TOFU_ARCHIVE" tofu_SHA256SUMS
-        tar -xzf "${WORK_DIR}/${TOFU_ARCHIVE}" -C "$WORK_DIR" tofu
-        install -m 0755 "${WORK_DIR}/tofu" "${BIN_DIR}/tofu"
+        trap 'rm -rf "${WORK_DIR}"' EXIT
+        mkdir -p "${BIN_DIR}"
 
         TG_BIN="terragrunt_linux_${ARCH}"
-        fetch "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VER}/${TG_BIN}" "$TG_BIN"
-        fetch "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VER}/SHA256SUMS" terragrunt_SHA256SUMS
-        verify "$TG_BIN" terragrunt_SHA256SUMS
+        BASE_URL="https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VER}"
+        curl -fsSL --retry 3 --retry-delay 2 "${BASE_URL}/${TG_BIN}" -o "${WORK_DIR}/${TG_BIN}"
+        curl -fsSL --retry 3 --retry-delay 2 "${BASE_URL}/SHA256SUMS" -o "${WORK_DIR}/SHA256SUMS"
+
+        if ! awk -v f="${TG_BIN}" '$2 == f { found = 1 } END { exit !found }' "${WORK_DIR}/SHA256SUMS"; then
+          echo "::error::${TG_BIN} is not listed in the Terragrunt v${TG_VER} SHA256SUMS."
+          exit 1
+        fi
+        (cd "${WORK_DIR}" && sha256sum -c --ignore-missing SHA256SUMS)
+
         install -m 0755 "${WORK_DIR}/${TG_BIN}" "${BIN_DIR}/terragrunt"
+        echo "${BIN_DIR}" >> "${GITHUB_PATH}"
 
-        TFLINT_ARCHIVE="tflint_linux_${ARCH}.zip"
-        fetch "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VER}/${TFLINT_ARCHIVE}" "$TFLINT_ARCHIVE"
-        fetch "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VER}/checksums.txt" tflint_checksums.txt
-        verify "$TFLINT_ARCHIVE" tflint_checksums.txt
-        unzip -qo "${WORK_DIR}/${TFLINT_ARCHIVE}" tflint -d "$WORK_DIR"
-        install -m 0755 "${WORK_DIR}/tflint" "${BIN_DIR}/tflint"
-
-        TRIVY_ARCHIVE="trivy_${TRIVY_VER}_Linux-${TRIVY_ARCH}.tar.gz"
-        fetch "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/${TRIVY_ARCHIVE}" "$TRIVY_ARCHIVE"
-        fetch "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/trivy_${TRIVY_VER}_checksums.txt" trivy_checksums.txt
-        verify "$TRIVY_ARCHIVE" trivy_checksums.txt
-        tar -xzf "${WORK_DIR}/${TRIVY_ARCHIVE}" -C "$WORK_DIR" trivy
-        install -m 0755 "${WORK_DIR}/trivy" "${BIN_DIR}/trivy"
-
-        echo "$BIN_DIR" >> "$GITHUB_PATH"
-        echo "TG_TF_PATH=tofu" >> "$GITHUB_ENV"
-
-        export PATH="${BIN_DIR}:${PATH}"
+    - name: Configure Terragrunt to use OpenTofu
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "TG_TF_PATH=tofu" >> "${GITHUB_ENV}"
+        export PATH="${RUNNER_TEMP}/iac-bin:${PATH}"
         tofu version
         terragrunt --version
         tflint --version
-        trivy --version
-
-        {
-          echo "opentofu-version=${TOFU_VER}"
-          echo "terragrunt-version=${TG_VER}"
-          echo "tflint-version=${TFLINT_VER}"
-          echo "trivy-version=${TRIVY_VER}"
-        } >> "$GITHUB_OUTPUT"

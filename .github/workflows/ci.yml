@@ -17,18 +17,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run actionlint
-        shell: bash
-        env:
-          ACTIONLINT_VERSION: '1.7.12'
-        run: |
-          set -euo pipefail
-          WORK_DIR="$(mktemp -d)"
-          trap 'rm -rf "$WORK_DIR"' EXIT
-          curl -fsSL --retry 3 --retry-delay 2 \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
-            -o "${WORK_DIR}/actionlint.tar.gz"
-          tar -xzf "${WORK_DIR}/actionlint.tar.gz" -C "$WORK_DIR" actionlint
-          "${WORK_DIR}/actionlint"
+        uses: reviewdog/action-actionlint@baca625080939c679f32b67cc19d618524b0adc2 # v1.85.2
+        with:
+          reporter: local
+          fail_level: error
 
       - name: Test setup-iac composite action
         id: setup
@@ -40,15 +32,15 @@ jobs:
           OUT_TOFU: ${{ steps.setup.outputs.opentofu-version }}
           OUT_TG: ${{ steps.setup.outputs.terragrunt-version }}
           OUT_TFLINT: ${{ steps.setup.outputs.tflint-version }}
-          OUT_TRIVY: ${{ steps.setup.outputs.trivy-version }}
         run: |
           set -euo pipefail
           test "${TG_TF_PATH}" = "tofu"
           test "${OUT_TOFU}" = "1.13.12"
           test "${OUT_TG}" = "1.2.4"
           test "${OUT_TFLINT}" = "0.66.0"
-          test "${OUT_TRIVY}" = "0.77.0"
           command -v tofu
           command -v terragrunt
           command -v tflint
-          command -v trivy
+          tofu version | grep -F "v${OUT_TOFU}"
+          terragrunt --version | grep -F "v${OUT_TG}"
+          tflint --version | grep -F "v${OUT_TFLINT}"

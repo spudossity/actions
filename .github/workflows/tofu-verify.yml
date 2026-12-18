@@ -64,7 +64,6 @@ jobs:
           opentofu-version: ${{ inputs.opentofu-version }}
           terragrunt-version: ${{ inputs.terragrunt-version }}
           tflint-version: ${{ inputs.tflint-version }}
-          trivy-version: ${{ inputs.trivy-version }}
 
       - name: OpenTofu format check
         run: tofu fmt -check -recursive -diff
@@ -127,6 +126,13 @@ jobs:
           tflint --recursive
 
       - name: Trivy config scan
-        env:
-          TRIVY_SEVERITY: ${{ inputs.trivy-severity }}
-        run: trivy config --severity "$TRIVY_SEVERITY" --exit-code 1 --skip-dirs .terragrunt-cache,.terraform .
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v${{ inputs.trivy-version }}
+          scan-type: config
+          scan-ref: ${{ inputs.working-directory }}
+          severity: ${{ inputs.trivy-severity }}
+          exit-code: '1'
+          format: table
+          skip-dirs: .terragrunt-cache,.terraform
+          hide-progress: 'true'

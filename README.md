@@ -9,15 +9,28 @@ Shared GitHub Actions composite actions and reusable workflows for `spudossity`.
 | OpenTofu | `1.13.12` |
 | Terragrunt | `1.2.4` |
 | TFLint | `0.66.0` |
-| Trivy | `0.77.0` |
+| Trivy | `0.77.0` (via `aquasecurity/trivy-action`) |
+
+## Pinned Third-Party Actions
+
+| Action | Version | Commit |
+| --- | --- | --- |
+| `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `azure/login` | `v3.1.0` | `a641126d1b8aa4d1fa005f4f92df94a3a4c4c906` |
+| `opentofu/setup-opentofu` | `v2.0.2` | `a1320f892987e89d278cc92dc5adc984fb93aca4` |
+| `terraform-linters/setup-tflint` | `v6.3.2` | `6ffdbaa3be476b3431f7275c26966ef32ff60337` |
+| `aquasecurity/trivy-action` | `v0.36.0` | `ed142fd0673e97e23eac54620cfb913e5ce36c25` |
+| `reviewdog/action-actionlint` | `v1.85.2` | `baca625080939c679f32b67cc19d618524b0adc2` |
+
+Terragrunt is installed by downloading the release binary and checking it against the release `SHA256SUMS`. `gruntwork-io/terragrunt-action` is not used: it installs through mise, and when the caller repository has a `mise.toml` or `.mise.toml` at its root it ignores `tg_version` and installs whatever that file lists. No other popular, maintained Terragrunt installer action exists.
 
 ## Composite Actions
 
 ### `actions/setup-iac`
 
-Installs pinned OpenTofu, Terragrunt, TFLint, and Trivy binaries onto `PATH` and sets `TG_TF_PATH=tofu`.
+Installs pinned OpenTofu (`opentofu/setup-opentofu`), TFLint (`terraform-linters/setup-tflint`), and Terragrunt onto `PATH` and sets `TG_TF_PATH=tofu`. Trivy is not installed here; `tofu-verify.yml` runs `aquasecurity/trivy-action` directly.
 
-Each downloaded release archive or binary is verified against its official release SHA256 checksum file, and version inputs must be `MAJOR.MINOR.PATCH`.
+Version inputs must be `MAJOR.MINOR.PATCH` (optional leading `v`). OpenTofu is installed with `tofu_wrapper: false` and is checked against the release `SHA256SUMS` by `setup-opentofu`. The Terragrunt binary is checked against its release `SHA256SUMS`.
 
 The reusable workflows reference `spudossity/actions/actions/setup-iac@main`: a `uses:` ref cannot take `${{ inputs.* }}`, and a local `./actions/setup-iac` path would resolve against the caller repository under `workflow_call`. Pin this reference to a release tag or SHA once `v1` is cut.
 
@@ -29,7 +42,7 @@ The reusable workflows reference `spudossity/actions/actions/setup-iac@main`: a 
 
 ### `.github/workflows/tofu-verify.yml`
 
-Offline PR verification (`contents: read`, no cloud secrets): runs `tofu fmt`, `terragrunt hcl fmt`, `terragrunt hcl validate`, per-module `tofu init -backend=false && tofu validate && tofu test`, `tflint --recursive`, and `trivy config`.
+Offline PR verification (`contents: read`, no cloud secrets): runs `tofu fmt`, `terragrunt hcl fmt`, `terragrunt hcl validate`, per-module `tofu init -backend=false && tofu validate && tofu test`, `tflint --recursive`, and a Trivy config scan (`aquasecurity/trivy-action`, `scan-type: config`, `trivy-version` default `0.77.0`, fails on `trivy-severity`, default `HIGH,CRITICAL`).
 
 ```yaml
 jobs:
