@@ -1,0 +1,59 @@
+name: Release Please
+
+on:
+  workflow_call:
+    inputs:
+      config-file:
+        description: Path to the release-please config file.
+        type: string
+        required: false
+        default: release-please-config.json
+      manifest-file:
+        description: Path to the release-please manifest file.
+        type: string
+        required: false
+        default: .release-please-manifest.json
+      target-branch:
+        description: Branch to open or update the Release PR against.
+        type: string
+        required: false
+        default: main
+    secrets:
+      token:
+        description: Optional token override. Defaults to the caller's GITHUB_TOKEN.
+        required: false
+    outputs:
+      release_created:
+        description: "'true' if a root component release was created."
+        value: ${{ jobs.release.outputs.release_created }}
+      tag_name:
+        description: Tag of the created release.
+        value: ${{ jobs.release.outputs.tag_name }}
+      sha:
+        description: Commit SHA the created release was tagged at.
+        value: ${{ jobs.release.outputs.sha }}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ secrets.token || github.token }}
+          config-file: ${{ inputs.config-file }}
+          manifest-file: ${{ inputs.manifest-file }}
+          target-branch: ${{ inputs.target-branch }}
