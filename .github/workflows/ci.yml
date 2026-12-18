@@ -44,4 +44,4 @@ jobs:
           command -v tflint
           tofu version | grep -F "v${OUT_TOFU}"
           terragrunt --version | grep -F "v${OUT_TG}"
-          tflint --version | grep -F "v${OUT_TFLINT}"
+          tflint --version | grep -F "TFLint version ${OUT_TFLINT}"
