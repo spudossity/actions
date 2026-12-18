@@ -32,10 +32,10 @@ Installs pinned OpenTofu (`opentofu/setup-opentofu`), TFLint (`terraform-linters
 
 Version inputs must be `MAJOR.MINOR.PATCH` (optional leading `v`). OpenTofu is installed with `tofu_wrapper: false` and is checked against the release `SHA256SUMS` by `setup-opentofu`. The Terragrunt binary is checked against its release `SHA256SUMS`.
 
-The reusable workflows reference `spudossity/actions/actions/setup-iac@main`: a `uses:` ref cannot take `${{ inputs.* }}`, and a local `./actions/setup-iac` path would resolve against the caller repository under `workflow_call`. Pin this reference to a release tag or SHA once `v1` is cut.
+The reusable workflows reference `spudossity/actions/actions/setup-iac` pinned to a full 40-character commit SHA: a `uses:` ref cannot take `${{ inputs.* }}`, and a local `./actions/setup-iac` path would resolve against the caller repository under `workflow_call`. Bump that SHA whenever `setup-iac` changes.
 
 ```yaml
-- uses: spudossity/actions/actions/setup-iac@main
+- uses: spudossity/actions/actions/setup-iac@<commit-sha> # setup-iac
 ```
 
 ## Reusable Workflows
@@ -49,7 +49,7 @@ jobs:
   verify:
     permissions:
       contents: read
-    uses: spudossity/actions/.github/workflows/tofu-verify.yml@main
+    uses: spudossity/actions/.github/workflows/tofu-verify.yml@<commit-sha> # spudossity/actions
 ```
 
 ### `.github/workflows/tofu-deploy.yml`
@@ -62,7 +62,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: spudossity/actions/.github/workflows/tofu-deploy.yml@main
+    uses: spudossity/actions/.github/workflows/tofu-deploy.yml@<commit-sha> # spudossity/actions
     with:
       environment: dev
       working-directory: live/dev

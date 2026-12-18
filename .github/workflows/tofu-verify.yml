@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup IaC toolchain
-        uses: spudossity/actions/actions/setup-iac@main
+        uses: spudossity/actions/actions/setup-iac@49d652edf2dee3c9a3693415a3da3bd9ee76b7ee # setup-iac
         with:
           opentofu-version: ${{ inputs.opentofu-version }}
           terragrunt-version: ${{ inputs.terragrunt-version }}
