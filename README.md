@@ -54,7 +54,7 @@ jobs:
 
 ### `.github/workflows/tofu-deploy.yml`
 
-Azure OIDC `plan` / `apply` / `destroy` (`contents: read`, `id-token: write`, serialized per `environment`). Preflights Azure OIDC secrets and remote state inputs: unconfigured `plan` emits a notice and exits 0 (`result=skipped-unconfigured`); unconfigured `apply` or `destroy` fails fast. `destroy` targets exactly one unit: pass `unit` (a relative path inside `working-directory`, e.g. `container-registry`) and it runs `terragrunt destroy` only in that unit, never `run --all destroy`. `destroy` fails fast if `unit` is empty, absolute, contains `..`, or has no `terragrunt.hcl`.
+Azure OIDC `plan` / `apply` / `destroy` (`contents: read`, `id-token: write`, serialized per `environment`). Preflights Azure OIDC secrets and remote state inputs: unconfigured `plan` emits a notice and exits 0 (`result=skipped-unconfigured`); unconfigured `apply` or `destroy` fails fast. `destroy` targets exactly one unit: pass `unit` (a relative path inside `working-directory`, e.g. `container-registry`) and it runs `terragrunt destroy` only in that unit, never `run --all destroy`. `destroy` fails fast if `unit` is empty, absolute, contains `..`, or has no `terragrunt.hcl`. `apply` saves per-unit plans with `terragrunt run --all plan --out-dir` into a temporary directory under `$RUNNER_TEMP`, then runs `terragrunt run --all apply --out-dir` against those saved plans instead of re-planning; the directory is removed when the step exits.
 
 ```yaml
 jobs:

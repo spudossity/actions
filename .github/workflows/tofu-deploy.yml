@@ -192,6 +192,9 @@ jobs:
             terragrunt run --all plan --non-interactive -- -input=false -lock=false
             echo "result=planned" >> "$GITHUB_OUTPUT"
           else
-            terragrunt run --all apply --non-interactive -- -auto-approve -input=false
+            plan_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/tg-plan.XXXXXX")"
+            trap 'rm -rf "${plan_dir}"' EXIT
+            terragrunt run --all plan --non-interactive --out-dir "${plan_dir}" -- -input=false
+            terragrunt run --all apply --non-interactive --out-dir "${plan_dir}" -- -auto-approve -input=false
             echo "result=applied" >> "$GITHUB_OUTPUT"
           fi
