@@ -48,18 +48,28 @@ runs:
             found && /^  [^[:space:]]/ { exit }
             found && /^    default:/ {
               sub(/^    default:[[:space:]]*/, "")
-              if (match($0, /[0-9]+\.[0-9]+\.[0-9]+/)) print substr($0, RSTART, RLENGTH)
+              v = $0
+              q = substr(v, 1, 1)
+              if (q == sprintf("%c", 39) || q == "\"") {
+                rest = substr(v, 2)
+                end = index(rest, q)
+                v = (end ? substr(rest, 1, end - 1) : rest)
+              } else {
+                sub(/[[:space:]]+#.*$/, "", v)
+                sub(/[[:space:]]+$/, "", v)
+              }
+              print v
               exit
             }
           ' "${ACTION_FILE}"
         }
 
         resolve() {
-          local name="$1" value="${!2#v}"
+          local name="$1" value="${!2}"
           if [[ -z "${value}" ]]; then
             value="$(default_version "${name}")"
-            value="${value#v}"
           fi
+          value="${value#v}"
           if [[ ! "${value}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Invalid ${name} '${value}': expected MAJOR.MINOR.PATCH (e.g. 1.13.12)." >&2
             exit 1
