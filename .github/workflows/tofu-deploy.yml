@@ -31,15 +31,15 @@ on:
         type: string
         default: ''
       opentofu-version:
-        description: OpenTofu version override.
+        description: OpenTofu version override; defaults to the setup-iac default when empty.
         required: false
         type: string
-        default: '1.13.12'
+        default: ''
       terragrunt-version:
-        description: Terragrunt version override.
+        description: Terragrunt version override; defaults to the setup-iac default when empty.
         required: false
         type: string
-        default: '1.2.4'
+        default: ''
       unit:
         description: Single Terragrunt unit relative to working-directory (e.g., container-registry). Optional for plan and apply; required when action is destroy.
         required: false

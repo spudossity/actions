@@ -24,20 +24,20 @@ on:
         type: string
         default: 'HIGH,CRITICAL'
       opentofu-version:
-        description: OpenTofu version override.
+        description: OpenTofu version override; defaults to the setup-iac default when empty.
         required: false
         type: string
-        default: '1.13.12'
+        default: ''
       terragrunt-version:
-        description: Terragrunt version override.
+        description: Terragrunt version override; defaults to the setup-iac default when empty.
         required: false
         type: string
-        default: '1.2.4'
+        default: ''
       tflint-version:
-        description: TFLint version override.
+        description: TFLint version override; defaults to the setup-iac default when empty.
         required: false
         type: string
-        default: '0.66.0'
+        default: ''
       trivy-version:
         description: Trivy version override.
         required: false
