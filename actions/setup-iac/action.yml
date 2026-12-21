@@ -3,15 +3,15 @@ description: Install pinned OpenTofu, Terragrunt, and TFLint and configure Terra
 
 inputs:
   opentofu-version:
-    description: OpenTofu version to install (without leading v).
+    description: OpenTofu version to install (without leading v). Empty uses the default below.
     required: false
     default: '1.13.12'
   terragrunt-version:
-    description: Terragrunt version to install (without leading v).
+    description: Terragrunt version to install (without leading v). Empty uses the default below.
     required: false
     default: '1.2.4'
   tflint-version:
-    description: TFLint version to install (without leading v).
+    description: TFLint version to install (without leading v). Empty uses the default below.
     required: false
     default: '0.66.0'
 
@@ -29,33 +29,63 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validate version inputs
+    - name: Resolve and validate version inputs
       id: versions
       shell: bash
       env:
         OPENTOFU_VERSION: ${{inputs.opentofu-version}}
         TERRAGRUNT_VERSION: ${{inputs.terragrunt-version}}
         TFLINT_VERSION: ${{inputs.tflint-version}}
+        ACTION_FILE: ${{github.action_path}}/action.yml
       run: |
         set -euo pipefail
 
-        TOFU_VER="${OPENTOFU_VERSION#v}"
-        TG_VER="${TERRAGRUNT_VERSION#v}"
-        TFLINT_VER="${TFLINT_VERSION#v}"
+        # Empty inputs fall back to this file's inputs.<name>.default, the single source of truth.
+        default_version() {
+          awk -v key="  $1:" '
+            /^[^[:space:]#]/ { in_inputs = ($0 ~ /^inputs:/) }
+            in_inputs && $0 == key { found = 1; next }
+            found && /^  [^[:space:]]/ { exit }
+            found && /^    default:/ {
+              sub(/^    default:[[:space:]]*/, "")
+              v = $0
+              q = substr(v, 1, 1)
+              if (q == sprintf("%c", 39) || q == "\"") {
+                rest = substr(v, 2)
+                end = index(rest, q)
+                v = (end ? substr(rest, 1, end - 1) : rest)
+              } else {
+                sub(/[[:space:]]+#.*$/, "", v)
+                sub(/[[:space:]]+$/, "", v)
+              }
+              print v
+              exit
+            }
+          ' "${ACTION_FILE}"
+        }
 
-        for entry in "opentofu-version=${TOFU_VER}" "terragrunt-version=${TG_VER}" "tflint-version=${TFLINT_VER}"; do
-          if [[ ! "${entry#*=}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Invalid ${entry%%=*} '${entry#*=}': expected MAJOR.MINOR.PATCH (e.g. 1.13.12)."
+        resolve() {
+          local name="$1" value="${!2}"
+          if [[ -z "${value}" ]]; then
+            value="$(default_version "${name}")"
+          fi
+          value="${value#v}"
+          if [[ ! "${value}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid ${name} '${value}': expected MAJOR.MINOR.PATCH (e.g. 1.13.12)." >&2
             exit 1
           fi
-        done
+          printf '%s' "${value}"
+        }
+
+        TOFU_VER="$(resolve opentofu-version OPENTOFU_VERSION)"
+        TG_VER="$(resolve terragrunt-version TERRAGRUNT_VERSION)"
+        TFLINT_VER="$(resolve tflint-version TFLINT_VERSION)"
 
         {
           echo "opentofu-version=${TOFU_VER}"
           echo "terragrunt-version=${TG_VER}"
           echo "tflint-version=${TFLINT_VER}"
         } >> "$GITHUB_OUTPUT"
-
     - name: Setup OpenTofu
       uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
       with:

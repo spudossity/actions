@@ -36,12 +36,38 @@ jobs:
         run: |
           set -euo pipefail
           test "${TG_TF_PATH}" = "tofu"
-          test "${OUT_TOFU}" = "1.13.12"
-          test "${OUT_TG}" = "1.2.4"
-          test "${OUT_TFLINT}" = "0.66.0"
+          for v in "${OUT_TOFU}" "${OUT_TG}" "${OUT_TFLINT}"; do
+            [[ "${v}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          done
           command -v tofu
           command -v terragrunt
           command -v tflint
           tofu version | grep -F "v${OUT_TOFU}"
           terragrunt --version | grep -F "v${OUT_TG}"
           tflint --version | grep -F "TFLint version ${OUT_TFLINT}"
+
+      - name: Test setup-iac with empty version inputs
+        id: setup-empty
+        uses: ./actions/setup-iac
+        with:
+          opentofu-version: ''
+          terragrunt-version: ''
+          tflint-version: ''
+
+      - name: Verify empty inputs resolve to the same defaults
+        shell: bash
+        env:
+          OUT_TOFU: ${{ steps.setup.outputs.opentofu-version }}
+          OUT_TG: ${{ steps.setup.outputs.terragrunt-version }}
+          OUT_TFLINT: ${{ steps.setup.outputs.tflint-version }}
+          EMPTY_TOFU: ${{ steps.setup-empty.outputs.opentofu-version }}
+          EMPTY_TG: ${{ steps.setup-empty.outputs.terragrunt-version }}
+          EMPTY_TFLINT: ${{ steps.setup-empty.outputs.tflint-version }}
+        run: |
+          set -euo pipefail
+          test "${EMPTY_TOFU}" = "${OUT_TOFU}"
+          test "${EMPTY_TG}" = "${OUT_TG}"
+          test "${EMPTY_TFLINT}" = "${OUT_TFLINT}"
+          tofu version | grep -F "v${EMPTY_TOFU}"
+          terragrunt --version | grep -F "v${EMPTY_TG}"
+          tflint --version | grep -F "TFLint version ${EMPTY_TFLINT}"
