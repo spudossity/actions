@@ -41,7 +41,7 @@ on:
         type: string
         default: '1.2.4'
       unit:
-        description: Single Terragrunt unit relative to working-directory (e.g., container-registry). Required when action is destroy.
+        description: Single Terragrunt unit relative to working-directory (e.g., container-registry). Optional for plan and apply; required when action is destroy.
         required: false
         type: string
         default: ''
@@ -94,23 +94,18 @@ jobs:
           set -euo pipefail
 
           case "$DEPLOY_ACTION" in
-            plan|apply)
-              if [[ -n "$DEPLOY_UNIT" ]]; then
-                echo "::error::'unit' is only supported when action is 'destroy'."
-                exit 1
-              fi
-              ;;
-            destroy)
-              if [[ -z "$DEPLOY_UNIT" || ! "$DEPLOY_UNIT" =~ ^[a-zA-Z0-9._/-]+$ || "$DEPLOY_UNIT" == /* || "$DEPLOY_UNIT" == *..* || "$DEPLOY_UNIT" == -* || "$DEPLOY_UNIT" == "." || "$DEPLOY_UNIT" == "./"* ]]; then
-                echo "::error::action 'destroy' requires 'unit' to be a non-empty relative path inside working-directory (no leading '/', leading '-', '.', './', or '..')."
-                exit 1
-              fi
-              ;;
+            plan|apply|destroy) ;;
             *)
               echo "::error::Invalid action '${DEPLOY_ACTION}'. Expected 'plan', 'apply', or 'destroy'."
               exit 1
               ;;
           esac
+
+          if [[ "$DEPLOY_ACTION" == "destroy" && -z "$DEPLOY_UNIT" ]] ||
+            { [[ -n "$DEPLOY_UNIT" ]] && { [[ ! "$DEPLOY_UNIT" =~ ^[a-zA-Z0-9._/-]+$ ]] || [[ "$DEPLOY_UNIT" == /* || "$DEPLOY_UNIT" == *..* || "$DEPLOY_UNIT" == -* || "$DEPLOY_UNIT" == "." || "$DEPLOY_UNIT" == "./"* ]]; }; }; then
+            echo "::error::'unit' must be a relative path inside working-directory (no leading '/', leading '-', '.', './', or '..'); it is required when action is 'destroy'."
+            exit 1
+          fi
 
           missing=()
           [[ -z "${AZURE_CLIENT_ID}" ]] && missing+=("secrets.AZURE_CLIENT_ID")
@@ -170,7 +165,7 @@ jobs:
           TF_STATE_CONTAINER: ${{ inputs.state-container || vars.TF_STATE_CONTAINER || 'tfstate' }}
         run: |
           set -euo pipefail
-          if [[ "$DEPLOY_ACTION" == "destroy" ]]; then
+          if [[ -n "$DEPLOY_UNIT" ]]; then
             if [[ ! -d "${DEPLOY_UNIT}" ]]; then
               echo "::error::Unit directory '${DEPLOY_UNIT}' does not exist."
               exit 1
@@ -186,12 +181,27 @@ jobs:
               exit 1
             fi
             cd -- "${unit_dir}"
+          fi
+
+          if [[ "$DEPLOY_ACTION" == "destroy" ]]; then
             terragrunt run --non-interactive -- destroy -auto-approve -input=false
             echo "result=destroyed" >> "$GITHUB_OUTPUT"
           elif [[ "$DEPLOY_ACTION" == "plan" ]]; then
-            terragrunt run --all plan --non-interactive -- -input=false -lock=false
+            if [[ -n "$DEPLOY_UNIT" ]]; then
+              terragrunt run --non-interactive -- plan -lock=false -input=false
+            else
+              terragrunt run --all plan --non-interactive -- -input=false -lock=false
+            fi
             echo "result=planned" >> "$GITHUB_OUTPUT"
           else
-            terragrunt run --all apply --non-interactive -- -auto-approve -input=false
+            plan_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/tg-plan.XXXXXX")"
+            trap 'rm -rf -- "${plan_dir}"' EXIT
+            if [[ -n "$DEPLOY_UNIT" ]]; then
+              terragrunt run --non-interactive -- plan -out="${plan_dir}/tfplan.tfplan" -input=false
+              terragrunt run --non-interactive -- apply -auto-approve -input=false "${plan_dir}/tfplan.tfplan"
+            else
+              terragrunt run --all plan --non-interactive --out-dir "${plan_dir}" -- -input=false
+              terragrunt run --all apply --non-interactive --out-dir "${plan_dir}" -- -auto-approve -input=false
+            fi
             echo "result=applied" >> "$GITHUB_OUTPUT"
           fi
