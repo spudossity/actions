@@ -94,10 +94,15 @@ jobs:
           set -euo pipefail
 
           case "$DEPLOY_ACTION" in
-            plan|apply) ;;
+            plan|apply)
+              if [[ -n "$DEPLOY_UNIT" ]]; then
+                echo "::error::'unit' is only supported when action is 'destroy'."
+                exit 1
+              fi
+              ;;
             destroy)
-              if [[ -z "$DEPLOY_UNIT" || ! "$DEPLOY_UNIT" =~ ^[a-zA-Z0-9._/-]+$ || "$DEPLOY_UNIT" == /* || "$DEPLOY_UNIT" == *..* ]]; then
-                echo "::error::action 'destroy' requires 'unit' to be a non-empty relative path inside working-directory (no leading '/' or '..')."
+              if [[ -z "$DEPLOY_UNIT" || ! "$DEPLOY_UNIT" =~ ^[a-zA-Z0-9._/-]+$ || "$DEPLOY_UNIT" == /* || "$DEPLOY_UNIT" == *..* || "$DEPLOY_UNIT" == -* || "$DEPLOY_UNIT" == "." || "$DEPLOY_UNIT" == "./"* ]]; then
+                echo "::error::action 'destroy' requires 'unit' to be a non-empty relative path inside working-directory (no leading '/', leading '-', '.', './', or '..')."
                 exit 1
               fi
               ;;
@@ -166,12 +171,22 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$DEPLOY_ACTION" == "destroy" ]]; then
-            if [[ ! -f "${DEPLOY_UNIT}/terragrunt.hcl" ]]; then
-              echo "::error::No terragrunt.hcl found at ${DEPLOY_UNIT}/terragrunt.hcl."
+            if [[ ! -d "${DEPLOY_UNIT}" ]]; then
+              echo "::error::Unit directory '${DEPLOY_UNIT}' does not exist."
               exit 1
             fi
-            cd "${DEPLOY_UNIT}"
-            terragrunt destroy --non-interactive -auto-approve -input=false
+            base_dir="$(realpath -- .)"
+            unit_dir="$(realpath -- "${DEPLOY_UNIT}")"
+            if [[ "$unit_dir" != "${base_dir}/"* ]]; then
+              echo "::error::Unit '${DEPLOY_UNIT}' resolves outside working-directory."
+              exit 1
+            fi
+            if [[ ! -f "${unit_dir}/terragrunt.hcl" ]]; then
+              echo "::error::No terragrunt.hcl found in unit '${DEPLOY_UNIT}'."
+              exit 1
+            fi
+            cd -- "${unit_dir}"
+            terragrunt run --non-interactive -- destroy -auto-approve -input=false
             echo "result=destroyed" >> "$GITHUB_OUTPUT"
           elif [[ "$DEPLOY_ACTION" == "plan" ]]; then
             terragrunt run --all plan --non-interactive -- -input=false -lock=false
