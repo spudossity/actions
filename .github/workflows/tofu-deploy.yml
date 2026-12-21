@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       action:
-        description: Terragrunt action to run (plan or apply).
+        description: Terragrunt action to run (plan, apply, or destroy).
         required: true
         type: string
       state-resource-group:
@@ -40,6 +40,11 @@ on:
         required: false
         type: string
         default: '1.2.4'
+      unit:
+        description: Single Terragrunt unit relative to working-directory (e.g., container-registry). Required when action is destroy.
+        required: false
+        type: string
+        default: ''
     secrets:
       AZURE_CLIENT_ID:
         description: Azure OIDC client ID.
@@ -55,7 +60,7 @@ on:
         description: Whether Azure OIDC and remote state inputs were configured ('true' or 'false').
         value: ${{ jobs.deploy.outputs.configured }}
       result:
-        description: Outcome ('planned', 'applied', or 'skipped-unconfigured').
+        description: Outcome ('planned', 'applied', 'destroyed', or 'skipped-unconfigured').
         value: ${{ jobs.deploy.outputs.result }}
 
 permissions:
@@ -79,6 +84,7 @@ jobs:
         shell: bash
         env:
           DEPLOY_ACTION: ${{ inputs.action }}
+          DEPLOY_UNIT: ${{ inputs.unit }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -89,8 +95,14 @@ jobs:
 
           case "$DEPLOY_ACTION" in
             plan|apply) ;;
+            destroy)
+              if [[ -z "$DEPLOY_UNIT" || ! "$DEPLOY_UNIT" =~ ^[a-zA-Z0-9._/-]+$ || "$DEPLOY_UNIT" == /* || "$DEPLOY_UNIT" == *..* ]]; then
+                echo "::error::action 'destroy' requires 'unit' to be a non-empty relative path inside working-directory (no leading '/' or '..')."
+                exit 1
+              fi
+              ;;
             *)
-              echo "::error::Invalid action '${DEPLOY_ACTION}'. Expected 'plan' or 'apply'."
+              echo "::error::Invalid action '${DEPLOY_ACTION}'. Expected 'plan', 'apply', or 'destroy'."
               exit 1
               ;;
           esac
@@ -111,7 +123,7 @@ jobs:
               echo "result=skipped-unconfigured" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "::error::Cannot run apply — missing Azure OIDC or remote state configuration: ${missing_list}"
+            echo "::error::Cannot run ${DEPLOY_ACTION} — missing Azure OIDC or remote state configuration: ${missing_list}"
             exit 1
           fi
 
@@ -143,6 +155,7 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         env:
           DEPLOY_ACTION: ${{ inputs.action }}
+          DEPLOY_UNIT: ${{ inputs.unit }}
           ARM_USE_OIDC: 'true'
           ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -152,7 +165,15 @@ jobs:
           TF_STATE_CONTAINER: ${{ inputs.state-container || vars.TF_STATE_CONTAINER || 'tfstate' }}
         run: |
           set -euo pipefail
-          if [[ "$DEPLOY_ACTION" == "plan" ]]; then
+          if [[ "$DEPLOY_ACTION" == "destroy" ]]; then
+            if [[ ! -f "${DEPLOY_UNIT}/terragrunt.hcl" ]]; then
+              echo "::error::No terragrunt.hcl found at ${DEPLOY_UNIT}/terragrunt.hcl."
+              exit 1
+            fi
+            cd "${DEPLOY_UNIT}"
+            terragrunt destroy --non-interactive -auto-approve -input=false
+            echo "result=destroyed" >> "$GITHUB_OUTPUT"
+          elif [[ "$DEPLOY_ACTION" == "plan" ]]; then
             terragrunt run --all plan --non-interactive -- -input=false -lock=false
             echo "result=planned" >> "$GITHUB_OUTPUT"
           else
