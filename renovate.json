@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>spudossity/.github"
+  ],
+  "packageRules": [
+    {
+      "description": "Use git-tags for aquasecurity/trivy-action because aquasecurity org IP allow list blocks GitHub API lookups",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "aquasecurity/trivy-action"
+      ],
+      "overrideDatasource": "git-tags",
+      "overridePackageName": "https://github.com/aquasecurity/trivy-action.git"
+    }
+  ]
+}
