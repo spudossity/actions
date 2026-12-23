@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/spudossity/actions/compare/v0.3.0...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* save and apply plan artifact with optional unit support ([#15](https://github.com/spudossity/actions/issues/15)) ([8db2079](https://github.com/spudossity/actions/commit/8db2079acf6e08aab7768d64cb38c5a9555fdcbf))
+
+
+### Bug Fixes
+
+* **renovate:** use git-tags datasource for aquasecurity/trivy-action ([#24](https://github.com/spudossity/actions/issues/24)) ([57783ae](https://github.com/spudossity/actions/commit/57783ae44a1b8eb30aa6e6ab39878853bf925efb))
+
 ## [0.3.0](https://github.com/spudossity/actions/compare/v0.2.0...v0.3.0) (2026-12-21)
 
 
