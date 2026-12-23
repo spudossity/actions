@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/spudossity/actions/compare/v0.5.1...v0.5.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **claude:** allow cross-repo reads, PR creation, and test runners ([#36](https://github.com/spudossity/actions/issues/36)) ([eba7f0f](https://github.com/spudossity/actions/commit/eba7f0fc16de1b2bdd69ff0d72a64afcb73e6a73)), refs [#35](https://github.com/spudossity/actions/issues/35)
+
 ## [0.5.1](https://github.com/spudossity/actions/compare/v0.5.0...v0.5.1) (2026-12-23)
 
 
