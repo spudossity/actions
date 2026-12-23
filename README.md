@@ -72,6 +72,39 @@ jobs:
 
 Use `secrets: inherit` to let the callee job's `environment: ${{ inputs.environment }}` resolve environment-scoped `AZURE_*` secrets. The `state-*` inputs are optional: when omitted, the `deploy` job falls back to the environment's `vars.TF_STATE_RESOURCE_GROUP`, `vars.TF_STATE_STORAGE_ACCOUNT`, and `vars.TF_STATE_CONTAINER` (container defaults to `tfstate`). Callers may still pass the state inputs explicitly.
 
+### `.github/workflows/claude.yml`
+
+Replies to `@claude` mentions with `anthropics/claude-code-action` (`v1.0.298`). The job keeps the pilot's author gate, fork skip, and 15-minute timeout, and it has no `concurrency:` block, so burst mentions are not dropped. The job runs only when the mention comes from an OWNER, MEMBER, or COLLABORATOR, or from one of the seven allowlisted `spudossity-*[bot]` actors. Fork pull requests are skipped. The gate reads `github.event` and `github.actor` from the caller, so callers must not add their own gate.
+
+The caller owns the triggers and must use the same four events as the pilot. The called job requests `contents: write`, `pull-requests: write`, `issues: write`, and `id-token: write`. A called workflow cannot get more than the caller grants, so the caller job must grant at least those four. Pass `CLAUDE_CODE_OAUTH_TOKEN` explicitly under `secrets:`. It is required.
+
+```yaml
+name: Claude
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  claude:
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: spudossity/actions/.github/workflows/claude.yml@<commit-sha> # vX.Y.Z
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+```
+
 ### `.github/workflows/release.yml`
 
 SemVer releases with `googleapis/release-please-action` (`v5.0.3`). Pushes to `main` open or update one rolling Release PR (`CHANGELOG.md` + `.release-please-manifest.json`). Nothing auto-merges: the `vX.Y.Z` tag and GitHub Release are created only after the Release PR is merged.
