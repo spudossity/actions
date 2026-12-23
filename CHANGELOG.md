@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/spudossity/actions/compare/v0.5.0...v0.5.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **claude:** allowlist event actions in the job gate and update stale permission comment ([#31](https://github.com/spudossity/actions/issues/31)) ([5c116b9](https://github.com/spudossity/actions/commit/5c116b98f170e8eaefa7b1a3074019ac294c1434))
+
 ## [0.5.0](https://github.com/spudossity/actions/compare/v0.4.0...v0.5.0) (2026-12-23)
 
 
