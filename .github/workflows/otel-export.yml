@@ -1,0 +1,55 @@
+name: OTel Export
+
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        description: ID of the completed workflow run to export (github.event.workflow_run.id in the caller).
+        required: true
+        type: string
+    secrets:
+      OTLP_ENDPOINT:
+        description: OTLP endpoint of the telemetry backend.
+        required: false
+      OTLP_HEADERS:
+        description: OTLP headers as comma-separated key=value pairs, for example Authorization=Basic <base64>.
+        required: false
+
+permissions: {}
+
+jobs:
+  export:
+    name: Export run trace
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Preflight OTLP configuration
+        id: preflight
+        shell: bash
+        env:
+          OTLP_ENDPOINT: ${{ secrets.OTLP_ENDPOINT }}
+          OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -z "${OTLP_ENDPOINT}" ]] && missing+=("OTLP_ENDPOINT")
+          [[ -z "${OTLP_HEADERS}" ]] && missing+=("OTLP_HEADERS")
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::warning::Skipping OTLP export because these secrets are not set: ${missing[*]}"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Export run trace over OTLP
+        if: steps.preflight.outputs.configured == 'true'
+        continue-on-error: true
+        uses: dash0hq/otel-cicd-action@4826b79d63662fa91657272e7711420cb6aea543  # v4.2.0
+        with:
+          otlpEndpoint: ${{ secrets.OTLP_ENDPOINT }}
+          otlpHeaders: ${{ secrets.OTLP_HEADERS }}
+          otelServiceName: github-actions
+          runId: ${{ inputs.run-id }}
