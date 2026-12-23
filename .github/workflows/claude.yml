@@ -17,6 +17,12 @@ jobs:
     # Only OWNER, MEMBER, and COLLABORATOR authors, or the allowlisted bots, start the job.
     if: |
       (
+        (github.event_name == 'issue_comment' && github.event.action == 'created') ||
+        (github.event_name == 'pull_request_review_comment' && github.event.action == 'created') ||
+        (github.event_name == 'pull_request_review' && github.event.action == 'submitted') ||
+        (github.event_name == 'issues' && github.event.action == 'opened')
+      ) &&
+      (
         (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
         (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
         (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
@@ -49,7 +55,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: write # read the head repo of a pull request named by an issue_comment
+      pull-requests: write # let Claude open pull requests, and read the head repo of a pull request named by an issue_comment
       issues: write # let Claude reply on issues
       id-token: write # OIDC token the action exchanges for a Claude GitHub App token
     steps:
