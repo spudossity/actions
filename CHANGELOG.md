@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/spudossity/actions/compare/v0.6.0...v0.6.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **otel:** pass github.token to the dash0 export step ([#41](https://github.com/spudossity/actions/issues/41)) ([323db87](https://github.com/spudossity/actions/commit/323db8717bdc600924b15b1a749b1eb6632f46b4)), refs [#26](https://github.com/spudossity/actions/issues/26)
+
 ## [0.6.0](https://github.com/spudossity/actions/compare/v0.5.2...v0.6.0) (2026-12-23)
 
 
