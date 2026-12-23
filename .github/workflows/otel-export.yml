@@ -53,3 +53,4 @@ jobs:
           otlpHeaders: ${{ secrets.OTLP_HEADERS }}
           otelServiceName: github-actions
           runId: ${{ inputs.run-id }}
+          githubToken: ${{ github.token }}
