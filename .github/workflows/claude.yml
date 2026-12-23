@@ -86,3 +86,6 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: "spudossity-architect[bot],spudossity-builder[bot],spudossity-dependency-steward[bot],spudossity-devops[bot],spudossity-lead-engineer[bot],spudossity-qa[bot],spudossity-reviewer[bot]"
+          claude_args: |
+            --allowedTools "Bash(gh api repos/spudossity/*),Bash(gh api /repos/spudossity/*),Bash(gh pr create:*),Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(python3 -m unittest:*),Bash(python -m unittest:*)"
+            --disallowedTools "Bash(gh api * -X*),Bash(gh api * --method*),Bash(gh api * -f*),Bash(gh api * -F*),Bash(gh api * --field*),Bash(gh api * --raw-field*),Bash(gh api * --input*)"
