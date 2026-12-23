@@ -100,7 +100,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: spudossity/actions/.github/workflows/claude.yml@<commit-sha> # vX.Y.Z
+    uses: spudossity/actions/.github/workflows/claude.yml@<commit-sha>  # vX.Y.Z
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
