@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/spudossity/actions/compare/v0.4.0...v0.5.0) (2026-12-23)
+
+
+### Features
+
+* **claude:** add reusable Claude workflow with write access ([#28](https://github.com/spudossity/actions/issues/28)) ([a5c997f](https://github.com/spudossity/actions/commit/a5c997f2fdc30495010524fe68f656810fb2d1bd)), refs [#27](https://github.com/spudossity/actions/issues/27)
+
 ## [0.4.0](https://github.com/spudossity/actions/compare/v0.3.0...v0.4.0) (2026-12-22)
 
 
