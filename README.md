@@ -105,6 +105,36 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
+### `.github/workflows/otel-export.yml`
+
+Exports a completed workflow run (workflow, jobs, steps, durations, and conclusion) as an OpenTelemetry trace over OTLP, using `dash0hq/otel-cicd-action` (`v4.2.0`). Callers trigger it with `workflow_run` after a run completes, so the trace includes the run's final conclusion and the exporter can't change that run's result. The called job uses `actions: read` and `contents: read`, checks out no code, and times out after 5 minutes. If `OTLP_ENDPOINT` or `OTLP_HEADERS` is missing, it warns and skips the export. A failed export does not fail the exporter run.
+
+The caller lists every workflow `name:` in its repo except `OTel Export` itself, and passes `run-id` and both secrets explicitly. `OTLP_ENDPOINT` and `OTLP_HEADERS` are org secrets limited to the repos that have this caller.
+
+```yaml
+name: OTel Export
+
+on:
+  workflow_run:
+    workflows: ["CI"]  # every workflow name in this repo except OTel Export
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  export:
+    if: github.event.workflow_run.event != 'pull_request_target' && github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      actions: read
+      contents: read
+    uses: spudossity/actions/.github/workflows/otel-export.yml@<commit-sha>  # vX.Y.Z
+    with:
+      run-id: ${{ github.event.workflow_run.id }}
+    secrets:
+      OTLP_ENDPOINT: ${{ secrets.OTLP_ENDPOINT }}
+      OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}
+```
+
 ### `.github/workflows/release.yml`
 
 SemVer releases with `googleapis/release-please-action` (`v5.0.3`). Pushes to `main` open or update one rolling Release PR (`CHANGELOG.md` + `.release-please-manifest.json`). Nothing auto-merges: the `vX.Y.Z` tag and GitHub Release are created only after the Release PR is merged.
