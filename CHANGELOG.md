@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/spudossity/actions/compare/v0.5.2...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* **otel:** add reusable workflow to export Actions run traces over OTLP ([#38](https://github.com/spudossity/actions/issues/38)) ([aab1add](https://github.com/spudossity/actions/commit/aab1add8dfdcab7f61828e6331a4fa90cb9d5c84)), refs [#26](https://github.com/spudossity/actions/issues/26)
+
 ## [0.5.2](https://github.com/spudossity/actions/compare/v0.5.1...v0.5.2) (2026-12-23)
 
 
