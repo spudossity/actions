@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/spudossity/actions/compare/v0.6.1...v0.6.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **release:** open release-please PRs with the release App token ([#44](https://github.com/spudossity/actions/issues/44)) ([cfc2193](https://github.com/spudossity/actions/commit/cfc2193feb43a13bc7ca555b0131012fb7df17ea)), refs [#25](https://github.com/spudossity/actions/issues/25)
+
 ## [0.6.1](https://github.com/spudossity/actions/compare/v0.6.0...v0.6.1) (2026-12-23)
 
 
