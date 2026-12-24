@@ -13,3 +13,6 @@ permissions:
 jobs:
   release:
     uses: ./.github/workflows/release.yml
+    secrets:
+      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
