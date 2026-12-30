@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.3](https://github.com/spudossity/actions/compare/v0.6.2...v0.6.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **claude:** drop dependency-steward bot from claude.yml allowlists ([#54](https://github.com/spudossity/actions/issues/54)) ([38589a5](https://github.com/spudossity/actions/commit/38589a5b1c4ad910fe480e9b21ef7dc60110ee14)), refs [#49](https://github.com/spudossity/actions/issues/49)
+* **claude:** drop gh api from allowedTools, allow read-only gh subcommands ([#52](https://github.com/spudossity/actions/issues/52)) ([8fe18f9](https://github.com/spudossity/actions/commit/8fe18f90967ff913338b0455e1f51dc8a8a7be47))
+
 ## [0.6.2](https://github.com/spudossity/actions/compare/v0.6.1...v0.6.2) (2026-12-24)
 
 
