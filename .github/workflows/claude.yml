@@ -49,7 +49,7 @@ jobs:
           github.event_name == 'issues' &&
           contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
         ) ||
-        contains(fromJSON('["spudossity-architect[bot]", "spudossity-builder[bot]", "spudossity-dependency-steward[bot]", "spudossity-devops[bot]", "spudossity-lead-engineer[bot]", "spudossity-qa[bot]", "spudossity-reviewer[bot]"]'), github.actor)
+        contains(fromJSON('["spudossity-architect[bot]", "spudossity-builder[bot]", "spudossity-devops[bot]", "spudossity-lead-engineer[bot]", "spudossity-qa[bot]", "spudossity-reviewer[bot]"]'), github.actor)
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -85,6 +85,6 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: "spudossity-architect[bot],spudossity-builder[bot],spudossity-dependency-steward[bot],spudossity-devops[bot],spudossity-lead-engineer[bot],spudossity-qa[bot],spudossity-reviewer[bot]"
+          allowed_bots: "spudossity-architect[bot],spudossity-builder[bot],spudossity-devops[bot],spudossity-lead-engineer[bot],spudossity-qa[bot],spudossity-reviewer[bot]"
           claude_args: |
             --allowedTools "Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh run view:*),Bash(gh run list:*)"
