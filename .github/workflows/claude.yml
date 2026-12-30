@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: write # let Claude open pull requests, and read the head repo of a pull request named by an issue_comment
+      pull-requests: write # let Claude comment on pull requests, and read the head repo of a pull request named by an issue_comment
       issues: write # let Claude reply on issues
       id-token: write # OIDC token the action exchanges for a Claude GitHub App token
     steps:
@@ -87,4 +87,4 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: "spudossity-architect[bot],spudossity-builder[bot],spudossity-dependency-steward[bot],spudossity-devops[bot],spudossity-lead-engineer[bot],spudossity-qa[bot],spudossity-reviewer[bot]"
           claude_args: |
-            --allowedTools "Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh run view:*),Bash(gh run list:*),Bash(gh pr create:*),Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(python3 -m unittest:*),Bash(python -m unittest:*)"
+            --allowedTools "Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh run view:*),Bash(gh run list:*)"
