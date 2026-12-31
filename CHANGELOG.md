@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/spudossity/actions/compare/v0.6.3...v0.7.0) (2026-12-31)
+
+
+### Features
+
+* reusable CI failure handback workflow ([#58](https://github.com/spudossity/actions/issues/58)) ([55fc6d6](https://github.com/spudossity/actions/commit/55fc6d61e52c64fc665608b92cca4de517a9adc7))
+
 ## [0.6.3](https://github.com/spudossity/actions/compare/v0.6.2...v0.6.3) (2026-12-30)
 
 
