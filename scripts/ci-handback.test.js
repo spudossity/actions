@@ -477,7 +477,7 @@ test('PR-controlled names and logs are neutralized, leaving only the single trig
   const poster = posterSpy();
   await hb.post({ github: fakeGitHub(state), poster, context: ctx, core: core(), decision: d });
   const body = poster.posted[0].params.body;
-  const workflow = 'ci ' + neutral('CLAUDE') + ' ' + neutral('Claude', '&commat;');
+  const workflow = 'ci ' + neutral('CLAUDE') + ' ' + neutral('Claude', '&amp;commat;');
   const job = 'job ' + neutral('Claude');
 
   assert.equal(liveMentions(body), 1);
@@ -575,6 +575,78 @@ test('disagreement between run list and per-run lookup does not post while eithe
   assert.equal((await decide(state)).d.action, 'handback');
 });
 
+
+const ENTITY_VARIANTS = [
+  '&#64', '&#064', '&#0064', '&#64;', '&#064;',
+  '&#x40', '&#x40;', '&#X40', '&#X40;', '&#x040',
+  '&commat', '&commat;', '&COMMAT', '&COMMAT;',
+  '&#X0040', '&#0064;',
+];
+
+function entityState(variant, over = {}) {
+  const encoded = variant + 'claude';
+  return postState({
+    runs: [run({ name: 'ci ' + encoded })],
+    jobs: { 1: [
+      { id: 11, name: 'job ' + encoded, conclusion: 'failure', started_at: '2026-12-31T16:39:00Z', html_url: 'https://github.com/x/jobs/11',
+        steps: [{ number: 1, name: 'Run step ' + encoded, conclusion: 'failure' }] },
+    ] },
+    logs: { 11: '##[group]Run step ' + encoded + '\nerror ' + encoded + '\n' },
+    ...over,
+  });
+}
+
+async function postBody(state) {
+  const { d } = await decide(state, { workflows: JSON.stringify([state.runs[0].name]) });
+  const poster = posterSpy();
+  await hb.post({ github: fakeGitHub(state), poster, context: ctx, core: core(), decision: d });
+  return { decision: d, body: poster.posted[0] && poster.posted[0].params.body };
+}
+
+test('semicolon-less decimal entity in workflow and job names in the summary leaves no live mention', async () => {
+  const encoded = '&#64' + 'claude';
+  const { decision, body } = await postBody(entityState('&#64'));
+  assert.equal(decision.action, 'handback');
+  const summary = body.split('\n').find((l) => l.startsWith('<details><summary>'));
+  assert.equal(summary, '<details><summary>ci &amp;#64claude / job &amp;#64claude</summary>');
+  assert.ok(!summary.includes(encoded));
+  assert.equal(liveMentions(body), 1);
+});
+
+for (const variant of ENTITY_VARIANTS) {
+  test('entity variant ' + variant + ' in names and logs leaves only the single trigger mention', async () => {
+    const { decision, body } = await postBody(entityState(variant));
+    assert.equal(decision.action, 'handback');
+    assert.equal(liveMentions(body), 1, variant);
+    const outside = body.split('<details>')[1].split('</summary>')[0];
+    assert.ok(!outside.includes(variant + 'claude'), variant);
+    assert.ok(outside.includes('&amp;' + variant.slice(1)), outside);
+  });
+}
+
+test('escapeHtml escapes &, < and > once, and quotes only in attributes', () => {
+  assert.equal(hb.escapeHtml('a & b < c > d " e'), 'a &amp; b &lt; c &gt; d " e');
+  assert.equal(hb.escapeHtml('a & b " c', { attribute: true }), 'a &amp; b &quot; c');
+  assert.equal(hb.escapeHtml('&amp;'), '&amp;amp;');
+  assert.equal(hb.escapeHtml(null), '');
+  assert.equal(hb.cell('x <b> & ' + mention('Claude') + '</b>'), 'x &lt;b&gt; &amp; ' + neutral('Claude') + '&lt;/b&gt;');
+  assert.equal(hb.safeJobUrl('https://github.com/x/jobs/11'), 'https://github.com/x/jobs/11');
+  assert.equal(hb.safeJobUrl('javascript:alert(1)'), '');
+  assert.equal(hb.safeJobUrl('https://x/a)b'), '');
+});
+
+test('markup in names is escaped in the table and summary, and a bad job URL is not linked', async () => {
+  const state = postState({
+    jobs: { 1: [
+      { id: 11, name: 'job </summary><b>&', conclusion: 'failure', html_url: 'javascript:alert(1)',
+        steps: [{ number: 1, name: 'Run <x> & y', conclusion: 'failure' }] },
+    ] },
+  });
+  const { body } = await postBody(state);
+  assert.ok(body.includes('| ci | job &lt;/summary&gt;&lt;b&gt;&amp; | Run &lt;x&gt; &amp; y | job |'), body);
+  assert.ok(body.includes('<details><summary>ci / job &lt;/summary&gt;&lt;b&gt;&amp;</summary>'));
+  assert.ok(!body.includes('javascript:'));
+});
 // ---------- workflow and allowlist contract ----------
 
 test('reusable workflow declares only the three read permissions and scoped token', () => {

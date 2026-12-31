@@ -138,8 +138,32 @@ function scanMarkers(comments) {
   return { handbacks, shas, capNotice };
 }
 
+// HTML-escape text that is rendered outside the code fence. Escaping '&'
+// stops every entity form, including semicolon-less ones, from being decoded.
+// '&' is replaced first, so escapes are never escaped twice.
+function escapeHtml(text, { attribute = false } = {}) {
+  let out = String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  if (attribute) out = out.replace(/"/g, '&quot;');
+  return out;
+}
+
+// Single choke point for PR-controlled names rendered outside the fence
+// (table cells and the details summary): strip marker openers, neutralize
+// at-signs, flatten newlines, escape pipes, then HTML-escape.
 function cell(text) {
-  return neutralizeMentions(stripCommentOpeners(String(text ?? ''))).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+  const flat = neutralizeMentions(stripCommentOpeners(String(text ?? ''))).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+  return escapeHtml(flat);
+}
+
+// Job links come from the API. Keep only https URLs and escape them for a
+// markdown link destination.
+function safeJobUrl(url) {
+  const u = String(url ?? '');
+  if (!/^https:\/\/[^\s()<>"]+$/.test(u)) return '';
+  return escapeHtml(u, { attribute: true });
 }
 
 function shortSha(sha) {
@@ -147,7 +171,10 @@ function shortSha(sha) {
 }
 
 function buildHandbackBody({ sha, n, rows }) {
-  const table = rows.map((r) => '| ' + cell(r.workflow) + ' | ' + cell(r.job) + ' | ' + cell(r.step) + ' | [job](' + r.url + ') |').join('\n');
+  const table = rows.map((r) => {
+    const url = safeJobUrl(r.url);
+    return '| ' + cell(r.workflow) + ' | ' + cell(r.job) + ' | ' + cell(r.step) + ' | ' + (url ? '[job](' + url + ')' : 'job') + ' |';
+  }).join('\n');
   const details = rows.map((r) => [
     '<details><summary>' + cell(r.workflow) + ' / ' + cell(r.job) + '</summary>',
     '',
@@ -345,6 +372,9 @@ module.exports = {
   redact,
   stripCommentOpeners,
   neutralizeMentions,
+  escapeHtml,
+  cell,
+  safeJobUrl,
   fence,
   sanitizeExcerpt,
   tailExcerpt,
