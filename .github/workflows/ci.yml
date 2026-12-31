@@ -23,6 +23,9 @@ jobs:
           filter_mode: nofilter
           fail_level: error
 
+      - name: Test CI handback logic
+        run: node --test scripts/*.test.js
+
       - name: Test setup-iac composite action
         id: setup
         uses: ./actions/setup-iac
