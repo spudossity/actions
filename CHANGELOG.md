@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/spudossity/actions/compare/v0.7.0...v0.7.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **ci-handback:** use the injected getOctokit in the post step ([#61](https://github.com/spudossity/actions/issues/61)) ([d510ae5](https://github.com/spudossity/actions/commit/d510ae5536150c241f011027368dc09a78c33d7c))
+
 ## [0.7.0](https://github.com/spudossity/actions/compare/v0.6.3...v0.7.0) (2026-12-31)
 
 
