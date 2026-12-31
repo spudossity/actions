@@ -135,6 +135,46 @@ jobs:
       OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}
 ```
 
+### `.github/workflows/ci-handback.yml`
+
+Posts one comment on an open same-repo `claude/*` pull request when a watched PR CI workflow finishes and any watched run on the pull request's current head SHA concluded `failure`. The comment asks the builder persona to fix the branch and includes a table of failed jobs plus redacted log excerpts. Design: [ci-failure-handback.md](https://github.com/spudossity/docs/blob/main/architecture/designs/ci-failure-handback.md).
+
+The called job uses `actions: read`, `contents: read`, and `pull-requests: read`. It checks out this repository at `job.workflow_sha` to load `scripts/ci-handback.js`, and never checks out pull request code. It decides eligibility, waits until every watched run on the SHA has completed, and dedupes with hidden markers in pull request comments. Only then does it mint a `spudossity-release` App token limited to `permission-pull-requests: write` and post. At most 3 handbacks are posted per pull request; the next failure posts one cap notice to `@spudossity-lead-engineer`, and later failures post nothing.
+
+The caller owns the `workflow_run` trigger and the per-pull-request concurrency group, and passes `run-id`, `workflows` (a JSON array of the watched workflow names), and both release App secrets explicitly. The caller does not filter on the run conclusion.
+
+```yaml
+name: CI Handback
+
+on:
+  workflow_run:
+    workflows: ["ci", "build-push"]  # this repo's PR CI workflow names
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: ci-handback-pr-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  handback:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'claude/')
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: spudossity/actions/.github/workflows/ci-handback.yml@<commit-sha>  # vX.Y.Z
+    with:
+      run-id: ${{ github.event.workflow_run.id }}
+      workflows: '["ci", "build-push"]'
+    secrets:
+      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+```
+
+Unit tests: `node --test scripts/*.test.js`.
+
 ### `.github/workflows/release.yml`
 
 SemVer releases with `googleapis/release-please-action` (`v5.0.3`). Pushes to `main` open or update one rolling Release PR (`CHANGELOG.md` + `.release-please-manifest.json`). Nothing auto-merges: the `vX.Y.Z` tag and GitHub Release are created only after the Release PR is merged.

@@ -1,0 +1,92 @@
+name: CI Handback
+
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        description: ID of the completed workflow run (github.event.workflow_run.id in the caller).
+        required: true
+        type: string
+      workflows:
+        description: JSON array of watched workflow names, the same list as the caller's workflow_run workflows.
+        required: true
+        type: string
+    secrets:
+      RELEASE_APP_ID:
+        description: App ID of the spudossity-release GitHub App.
+        required: true
+      RELEASE_APP_PRIVATE_KEY:
+        description: Private key of the spudossity-release GitHub App.
+        required: true
+
+permissions: {}
+
+jobs:
+  handback:
+    name: Hand back CI failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      # Checks out this repository at the commit of this reusable workflow file,
+      # never the pull request's code. The caller runs on workflow_run, so the
+      # default checkout would be the caller's default branch.
+      - name: Check out handback logic
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-handback
+          persist-credentials: false
+
+      - name: Decide whether to post
+        id: decide
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RUN_ID: ${{ inputs.run-id }}
+          WATCHED_WORKFLOWS: ${{ inputs.workflows }}
+        with:
+          script: |
+            const path = require('path');
+            const fs = require('fs');
+            const handback = require(path.join(process.env.GITHUB_WORKSPACE, '.ci-handback', 'scripts', 'ci-handback.js'));
+            const decision = await handback.decide({
+              github,
+              context,
+              core,
+              runId: process.env.RUN_ID,
+              workflows: process.env.WATCHED_WORKFLOWS,
+            });
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'ci-handback-decision.json'), JSON.stringify(decision));
+            core.setOutput('action', decision.action);
+
+      - name: Mint scoped release App token
+        id: app-token
+        if: steps.decide.outputs.action != 'noop'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Post handback or cap notice
+        if: steps.decide.outputs.action != 'noop'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        with:
+          script: |
+            const path = require('path');
+            const fs = require('fs');
+            const handback = require(path.join(process.env.GITHUB_WORKSPACE, '.ci-handback', 'scripts', 'ci-handback.js'));
+            const decision = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'ci-handback-decision.json'), 'utf8'));
+            await handback.post({
+              github,
+              poster: github.getOctokit(process.env.APP_TOKEN),
+              context,
+              core,
+              decision,
+            });
