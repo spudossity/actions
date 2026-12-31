@@ -403,9 +403,22 @@ test('excerpt keeps last 30 lines and last 2,000 characters', () => {
 });
 
 test('comment budget trims excerpts to 6,000 characters total', () => {
-  const rows = [1, 2, 3].map((i) => ({ excerpt: String(i).repeat(2000) }));
+  const original = ['first', 'second', hb.LOG_UNAVAILABLE, 'third', 'last'].map((name, i) =>
+    name === hb.LOG_UNAVAILABLE ? name : name + '-start ' + String(i).repeat(3000));
+  const rows = original.map((excerpt) => ({ excerpt }));
+  const total = (list) => list.filter((x) => x !== hb.LOG_UNAVAILABLE).reduce((sum, x) => sum + x.length, 0);
+  const before = total(original);
+  const overflow = before - 6000;
+  assert.ok(before > 12000);
   hb.applyCommentBudget(rows);
-  assert.equal(rows.reduce((s, r) => s + r.excerpt.length, 0), 6000);
+  assert.equal(total(rows.map((r) => r.excerpt)), 6000);
+  assert.equal(rows[0].excerpt, '');
+  assert.equal(rows[1].excerpt, '');
+  assert.equal(rows[2].excerpt, hb.LOG_UNAVAILABLE);
+  const cut = overflow - original[0].length - original[1].length;
+  assert.ok(cut > 0);
+  assert.equal(rows[3].excerpt, original[3].slice(cut));
+  assert.equal(rows[4].excerpt, original[4]);
 });
 
 test('posted excerpt is redacted and has no <!-- even when the log contains secrets and markers', async () => {
@@ -420,6 +433,146 @@ test('posted excerpt is redacted and has no <!-- even when the log contains secr
   assert.ok(body.includes('[REDACTED]'));
   assert.ok(!body.includes('<!-- ci-handback-cap'));
   assert.ok(body.includes(BT.repeat(5) + 'text\n'));
+});
+
+const ZWSP = '\u200b';
+const mention = (name = 'claude', at = '@') => at + name;
+const neutral = (name = 'claude', at = '@') => at + ZWSP + name;
+function liveMentions(body) {
+  const needle = mention().toLowerCase();
+  const hay = body.toLowerCase();
+  let count = 0;
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) count += 1;
+  return count;
+}
+
+function hostileState(over = {}) {
+  const workflow = 'ci ' + mention('CLAUDE') + ' ' + mention('Claude', '&commat;');
+  const step = 'Run ' + mention('cLaUdE');
+  const log = [
+    '##[group]' + step,
+    mention('claude') + ' at line start',
+    'inside ' + BT + mention('Claude') + BT + ' backticks',
+    'split @<!--' + 'cLAUDE by a removed opener',
+    'encoded ' + mention('Claude', '&#64;') + ' ' + mention('claude', '&#x40;'),
+    BT.repeat(3),
+    '<!-- ci-handback-cap -->',
+    '##[error]Process completed with exit code 1.',
+  ].join('\n');
+  return baseState({
+    runs: [run({ name: workflow })],
+    jobs: { 1: [
+      { id: 11, name: 'job ' + mention('Claude'), conclusion: 'failure', started_at: '2026-12-31T16:39:00Z', html_url: 'https://github.com/x/jobs/11',
+        steps: [{ number: 1, name: step, conclusion: 'failure' }] },
+    ] },
+    logs: { 11: log },
+    ...over,
+  });
+}
+
+test('PR-controlled names and logs are neutralized, leaving only the single trigger mention', async () => {
+  const state = hostileState();
+  const { d } = await decide(state, { workflows: JSON.stringify([state.runs[0].name]) });
+  assert.equal(d.action, 'handback');
+  const poster = posterSpy();
+  await hb.post({ github: fakeGitHub(state), poster, context: ctx, core: core(), decision: d });
+  const body = poster.posted[0].params.body;
+  const workflow = 'ci ' + neutral('CLAUDE') + ' ' + neutral('Claude', '&commat;');
+  const job = 'job ' + neutral('Claude');
+
+  assert.equal(liveMentions(body), 1);
+  assert.ok(body.split('\n')[1].startsWith(mention() + ' Persona: builder.'));
+  assert.ok(body.includes('| ' + workflow + ' | ' + job + ' | Run ' + neutral('cLaUdE') + ' |'));
+  assert.ok(body.includes('<summary>' + workflow + ' / ' + job + '</summary>'));
+  assert.ok(body.includes('\n' + neutral('claude') + ' at line start\n'));
+  assert.ok(body.includes('inside ' + BT + neutral('Claude') + BT + ' backticks'));
+  assert.ok(body.includes('split ' + neutral('cLAUDE') + ' by a removed opener'));
+  assert.ok(body.includes('encoded ' + neutral('Claude', '&#64;') + ' ' + neutral('claude', '&#x40;')));
+  assert.ok(body.includes(BT.repeat(4) + 'text\n'));
+  const m = hb.scanMarkers([botComment(body)]);
+  assert.equal(m.handbacks, 1);
+  assert.equal(m.capNotice, false);
+});
+
+test('cap notice contains no Claude mention even when the failed run has hostile names and logs', async () => {
+  const comments = [handbackMarker('1'.repeat(40), 1), handbackMarker('2'.repeat(40), 2), handbackMarker('3'.repeat(40), 3)];
+  const state = hostileState({ comments });
+  const { d } = await decide(state, { workflows: JSON.stringify([state.runs[0].name]) });
+  assert.equal(d.action, 'cap');
+  const poster = posterSpy();
+  await hb.post({ github: fakeGitHub(state), poster, context: ctx, core: core(), decision: d });
+  const body = poster.posted[0].params.body;
+  assert.equal(liveMentions(body), 0);
+  assert.ok(body.startsWith('@spudossity-lead-engineer '));
+});
+
+test('mentions are neutralized before per-job truncation, including fallback logs', async () => {
+  // 2000-character log ending in a mention: inserting U+200B makes it 2001,
+  // so exactly one leading character is cut only if neutralization runs first.
+  const logs = [
+    'a '.repeat(996) + ' ' + mention('Claude'),
+    'q' + mention('CLAUDE') + ' '.repeat(1999 - 1),
+    'q' + mention('claude') + ' '.repeat(1999),
+  ];
+  for (const log of logs) {
+    const state = postState({
+      jobs: { 1: [{ id: 11, name: 'check', conclusion: 'failure', html_url: 'u', steps: [] }] },
+      logs: { 11: log },
+    });
+    const { d } = await decide(state);
+    const poster = posterSpy();
+    await hb.post({ github: fakeGitHub(state), poster, context: ctx, core: core(), decision: d });
+    const body = poster.posted[0].params.body;
+    assert.equal(liveMentions(body), 1);
+    const excerpt = body.split(BT.repeat(3) + 'text\n')[1].split('\n' + BT.repeat(3))[0];
+    assert.ok(excerpt.length <= 2000);
+    assert.equal(excerpt, hb.tailExcerpt(hb.neutralizeMentions(log)));
+  }
+  assert.equal(logs[0].length, 2000);
+  const first = hb.tailExcerpt(hb.sanitizeExcerpt(logs[0]));
+  assert.equal(first, logs[0].slice(1).replace(mention('Claude'), neutral('Claude')));
+
+  // Budget trimming can cut between the at-sign and U+200B; the remainder is still safe.
+  const rows = [
+    { excerpt: 'abc' + neutral('claude') + ' tail' },
+    { excerpt: 'z'.repeat(6000) },
+  ];
+  rows[1].excerpt = 'z'.repeat(6004 - rows[0].excerpt.length);
+  hb.applyCommentBudget(rows); // cuts 4 characters: 'abc' and the at-sign
+  assert.equal(rows[0].excerpt, ZWSP + 'claude tail');
+  const built = hb.buildHandbackBody({ sha: SHA_A, n: 1, rows: rows.map((r) => ({ workflow: 'ci', job: 'check', step: 'test', url: 'u', excerpt: r.excerpt })) });
+  assert.equal(liveMentions(built), 1);
+});
+
+test('disagreement between run list and per-run lookup does not post while either shows a run in progress', async () => {
+  const cases = [
+    { listed: 'in_progress', lookup: 'completed', reason: /^watched run 2 \(build-push\) is in_progress$/ },
+    { listed: 'completed', lookup: 'in_progress', reason: /^latest attempt of watched run 2 \(build-push\) is in_progress$/ },
+  ];
+  for (const c of cases) {
+    const state = baseState({
+      runs: [
+        run({ id: 1, name: 'ci', status: 'completed', conclusion: 'failure' }),
+        run({ id: 2, name: 'build-push', status: c.listed, conclusion: c.listed === 'completed' ? 'success' : null }),
+      ],
+    });
+    const github = fakeGitHub(state);
+    const orig = github.request;
+    github.request = async (route, params) => {
+      const res = await orig(route, params);
+      if (route === 'GET /repos/{owner}/{repo}/actions/runs/{run_id}' && params.run_id === 2) {
+        return { data: { ...res.data, status: c.lookup, conclusion: c.lookup === 'completed' ? 'success' : null } };
+      }
+      return res;
+    };
+    const d = await hb.decide({ github, context: ctx, core: core(), runId: 1, workflows: '["ci","build-push"]' });
+    assert.equal(d.action, 'noop', c.listed + ' / ' + c.lookup);
+    assert.match(d.reason, c.reason);
+  }
+
+  // The triggering run is completed; both views of the other run completed -> posts.
+  const state = baseState({ runs: [run(), run({ id: 2, name: 'build-push', status: 'completed', conclusion: 'success' })] });
+  assert.equal((await decide(state)).d.action, 'handback');
 });
 
 // ---------- workflow and allowlist contract ----------

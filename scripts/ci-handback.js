@@ -48,8 +48,19 @@ function fence(content) {
   return f + 'text\n' + content + '\n' + f;
 }
 
+// GitHub renders the ASCII at-sign and these HTML entities as mentions.
+// Insert U+200B after each one in untrusted text. Fullwidth and small at-signs
+// (U+FF20, U+FE6B) are not rendered as mentions by GitHub.
+const MENTION_AT_RE = /(?:@|&#0*64;|&#[xX]0*40;|&commat;)(?!\u200b)/g;
+
+function neutralizeMentions(text) {
+  return String(text).replace(MENTION_AT_RE, (m) => m + '\u200b');
+}
+
+// Runs before truncation and budget trimming. Truncation only removes a prefix,
+// so it can never remove the U+200B while keeping the at-sign before it.
 function sanitizeExcerpt(text) {
-  return stripCommentOpeners(redact(text));
+  return neutralizeMentions(stripCommentOpeners(redact(text)));
 }
 
 // Keep the last MAX_LINES lines and the last MAX_CHARS_PER_JOB characters.
@@ -128,7 +139,7 @@ function scanMarkers(comments) {
 }
 
 function cell(text) {
-  return stripCommentOpeners(String(text ?? '')).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+  return neutralizeMentions(stripCommentOpeners(String(text ?? ''))).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
 }
 
 function shortSha(sha) {
@@ -140,7 +151,7 @@ function buildHandbackBody({ sha, n, rows }) {
   const details = rows.map((r) => [
     '<details><summary>' + cell(r.workflow) + ' / ' + cell(r.job) + '</summary>',
     '',
-    r.excerpt === LOG_UNAVAILABLE ? LOG_UNAVAILABLE : fence(r.excerpt),
+    r.excerpt === LOG_UNAVAILABLE ? LOG_UNAVAILABLE : fence(neutralizeMentions(r.excerpt)),
     '',
     '</details>',
   ].join('\n')).join('\n\n');
@@ -333,6 +344,7 @@ module.exports = {
   post,
   redact,
   stripCommentOpeners,
+  neutralizeMentions,
   fence,
   sanitizeExcerpt,
   tailExcerpt,
