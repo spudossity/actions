@@ -666,8 +666,12 @@ test('reusable workflow declares only the three read permissions and scoped toke
 
 test('both claude.yml allowlists contain spudossity-release[bot] and not dependency-steward', () => {
   const lines = fs.readFileSync(path.join(ROOT, '.github/workflows/claude.yml'), 'utf8').split('\n');
-  assert.ok(lines[51].includes('"spudossity-release[bot]"'), lines[51]);
-  assert.ok(lines[87].includes('spudossity-release[bot]'), lines[87]);
-  assert.ok(!lines[51].includes('dependency-steward'));
-  assert.ok(!lines[87].includes('dependency-steward'));
+  const actors = lines.filter((l) => l.includes('contains(fromJSON(') && l.includes('github.actor'));
+  const bots = lines.filter((l) => l.trim().startsWith('allowed_bots:'));
+  assert.equal(actors.length, 1);
+  assert.equal(bots.length, 1);
+  for (const l of [actors[0], bots[0]]) {
+    assert.ok(l.includes('"spudossity-release[bot]"') || l.includes(',spudossity-release[bot]'), l);
+    assert.ok(!l.includes('dependency-steward'), l);
+  }
 });
