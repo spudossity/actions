@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/spudossity/actions/compare/v0.8.0...v0.9.0) (2027-01-01)
+
+
+### Features
+
+* **claude:** lift restrictions for same-repo PRs from listed bots ([#72](https://github.com/spudossity/actions/issues/72)) ([12913f8](https://github.com/spudossity/actions/commit/12913f8989829e49eab6aea92c56ecc646b1db6e)), refs [#71](https://github.com/spudossity/actions/issues/71)
+
 ## [0.8.0](https://github.com/spudossity/actions/compare/v0.7.1...v0.8.0) (2027-01-01)
 
 
