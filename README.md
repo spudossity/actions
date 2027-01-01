@@ -76,6 +76,8 @@ Use `secrets: inherit` to let the callee job's `environment: ${{ inputs.environm
 
 Replies to `@claude` mentions with `anthropics/claude-code-action` (`v1.0.298`). The job keeps the pilot's author gate, fork skip, and 15-minute timeout, and it has no `concurrency:` block, so burst mentions are not dropped. The job runs only when the mention comes from an OWNER, MEMBER, or COLLABORATOR, or from one of the seven allowlisted `spudossity-*[bot]` actors. Fork pull requests are skipped. The gate reads `github.event` and `github.actor` from the caller, so callers must not add their own gate.
 
+The `Determine pull request trust` step passes `restrict_untrusted_prs: false` to claude-code-action only for a pull request event (an `issue_comment` on a pull request, a review or review comment, or `pull_request`) whose head and base repositories are the current repository and whose author is one of those same seven bots. For an `issue_comment` on a pull request, the step reads the pull request through the REST API. Plain issues, other authors, forks, API errors and missing fields keep `restrict_untrusted_prs: true`.
+
 The caller owns the triggers and must use the same four events as the pilot. The called job requests `contents: write`, `pull-requests: write`, `issues: write`, and `id-token: write`. A called workflow cannot get more than the caller grants, so the caller job must grant at least those four. Pass `CLAUDE_CODE_OAUTH_TOKEN` explicitly under `secrets:`. It is required.
 
 Optional inputs, passed under the caller job's `with:`:

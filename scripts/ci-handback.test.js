@@ -670,7 +670,10 @@ test('both claude.yml allowlists contain spudossity-release[bot] and not depende
   const bots = lines.filter((l) => l.trim().startsWith('allowed_bots:'));
   assert.equal(actors.length, 1);
   assert.equal(bots.length, 1);
-  for (const l of [actors[0], bots[0]]) {
+  const shared = lines.filter((l) => l.trim().startsWith('CLAUDE_ALLOWED_BOTS:'));
+  assert.equal(shared.length, 1);
+  assert.equal(bots[0].trim(), 'allowed_bots: ${{ env.CLAUDE_ALLOWED_BOTS }}');
+  for (const l of [actors[0], shared[0]]) {
     assert.ok(l.includes('"spudossity-release[bot]"') || l.includes(',spudossity-release[bot]'), l);
     assert.ok(!l.includes('dependency-steward'), l);
   }
