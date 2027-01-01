@@ -69,6 +69,8 @@ jobs:
       pull-requests: write # let Claude comment on pull requests, and read the head repo of a pull request named by an issue_comment
       issues: write # let Claude reply on issues
       id-token: write # OIDC token the action exchanges for a Claude GitHub App token
+    env:
+      CLAUDE_ALLOWED_BOTS: "spudossity-architect[bot],spudossity-builder[bot],spudossity-devops[bot],spudossity-lead-engineer[bot],spudossity-qa[bot],spudossity-reviewer[bot],spudossity-release[bot]"
     steps:
       - name: Detect fork pull request comment
         id: fork
@@ -118,11 +120,66 @@ jobs:
         shell: bash
         run: echo "npm_config_ignore_scripts=true" >> "$GITHUB_ENV"
 
+      - name: Determine pull request trust
+        id: trust
+        if: steps.fork.outputs.fork != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          ISSUE_PR_URL: ${{ github.event.issue.pull_request.url }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -uo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          def trusted():
+              event = os.environ.get("EVENT_NAME", "")
+              repo = os.environ.get("GITHUB_REPOSITORY", "")
+              if event in ("pull_request", "pull_request_review", "pull_request_review_comment"):
+                  head = os.environ.get("PR_HEAD_REPO", "")
+                  base = os.environ.get("PR_BASE_REPO", "")
+                  author = os.environ.get("PR_AUTHOR", "")
+              elif event == "issue_comment" and os.environ.get("ISSUE_PR_URL"):
+                  number = os.environ.get("ISSUE_NUMBER", "")
+                  if not repo or not number.isascii() or not number.isdigit():
+                      return False
+                  result = subprocess.run(
+                      ["gh", "api", f"repos/{repo}/pulls/{number}"],
+                      check=True, capture_output=True, text=True, timeout=30,
+                  )
+                  pr = json.loads(result.stdout)
+                  head = pr["head"]["repo"]["full_name"]
+                  base = pr["base"]["repo"]["full_name"]
+                  author = pr["user"]["login"]
+              else:
+                  return False
+              if not all(isinstance(v, str) and v for v in (repo, head, base, author)):
+                  return False
+              bots = os.environ.get("CLAUDE_ALLOWED_BOTS", "").split(",")
+              return head == repo and base == repo and author in bots
+
+          try:
+              restrict = "false" if trusted() else "true"
+          except Exception:
+              print("Could not determine pull request trust; keeping restrictions.")
+              restrict = "true"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"restrict_untrusted_prs={restrict}\n")
+          PY
+
       - name: Run Claude Code
         if: steps.fork.outputs.fork != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: "spudossity-architect[bot],spudossity-builder[bot],spudossity-devops[bot],spudossity-lead-engineer[bot],spudossity-qa[bot],spudossity-reviewer[bot],spudossity-release[bot]"
+          allowed_bots: ${{ env.CLAUDE_ALLOWED_BOTS }}
+          restrict_untrusted_prs: ${{ steps.trust.outputs.restrict_untrusted_prs == 'false' && 'false' || 'true' }}
           claude_args: |
             --allowedTools "Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh run view:*),Bash(gh run list:*)${{ inputs.extra_allowed_tools != '' && format(',{0}', inputs.extra_allowed_tools) || '' }}"
