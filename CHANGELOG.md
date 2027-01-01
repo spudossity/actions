@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/spudossity/actions/compare/v0.7.1...v0.8.0) (2027-01-01)
+
+
+### Features
+
+* **claude:** add optional extra tools and npm ignore-scripts inputs ([#68](https://github.com/spudossity/actions/issues/68)) ([c07e73f](https://github.com/spudossity/actions/commit/c07e73f8a09ce40df11da7109cb60b85632e663e))
+
 ## [0.7.1](https://github.com/spudossity/actions/compare/v0.7.0...v0.7.1) (2026-12-31)
 
 
