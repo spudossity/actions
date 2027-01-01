@@ -78,6 +78,13 @@ Replies to `@claude` mentions with `anthropics/claude-code-action` (`v1.0.298`).
 
 The caller owns the triggers and must use the same four events as the pilot. The called job requests `contents: write`, `pull-requests: write`, `issues: write`, and `id-token: write`. A called workflow cannot get more than the caller grants, so the caller job must grant at least those four. Pass `CLAUDE_CODE_OAUTH_TOKEN` explicitly under `secrets:`. It is required.
 
+Optional inputs, passed under the caller job's `with:`:
+
+| Input | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `extra_allowed_tools` | string | `""` | Comma-separated tool permissions appended to the default `--allowedTools` list, which grants read access to `gh` issues, pull requests, and workflow runs. An empty value leaves the default list unchanged. Before the Claude step, the workflow fails unless the value contains only letters A-Z and a-z, digits, and `_ ( ) , : * . /`, spaces, or hyphens; two consecutive hyphens are rejected. |
+| `npm_ignore_scripts` | boolean | `false` | When `true`, a preceding step writes `npm_config_ignore_scripts=true` to `$GITHUB_ENV`, which the Claude step inherits. When `false`, that step is skipped and the variable is not set, so npm keeps the caller's own configuration, such as `.npmrc`. |
+
 ```yaml
 name: Claude
 
