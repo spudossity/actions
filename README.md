@@ -83,7 +83,7 @@ Optional inputs, passed under the caller job's `with:`:
 | Input | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `extra_allowed_tools` | string | `""` | Comma-separated tool permissions appended to the default `--allowedTools` list, which grants read access to `gh` issues, pull requests, and workflow runs. An empty value leaves the default list unchanged. |
-| `npm_ignore_scripts` | boolean | `false` | When `true`, sets `npm_config_ignore_scripts: "true"` on the Claude step only, disabling npm lifecycle scripts for that step. When `false`, that variable is set to `"false"`. |
+| `npm_ignore_scripts` | boolean | `false` | When `true`, a preceding step writes `npm_config_ignore_scripts=true` to `$GITHUB_ENV`, which the Claude step inherits. When `false`, that step is skipped and the variable is not set, so npm keeps the caller's own configuration, such as `.npmrc`. |
 
 ```yaml
 name: Claude

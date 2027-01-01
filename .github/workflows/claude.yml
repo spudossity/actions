@@ -91,11 +91,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Disable npm lifecycle scripts
+        if: inputs.npm_ignore_scripts
+        shell: bash
+        run: echo "npm_config_ignore_scripts=true" >> "$GITHUB_ENV"
+
       - name: Run Claude Code
         if: steps.fork.outputs.fork != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        env:
-          npm_config_ignore_scripts: ${{ inputs.npm_ignore_scripts && 'true' || 'false' }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: "spudossity-architect[bot],spudossity-builder[bot],spudossity-devops[bot],spudossity-lead-engineer[bot],spudossity-qa[bot],spudossity-reviewer[bot],spudossity-release[bot]"

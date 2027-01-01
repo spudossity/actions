@@ -2,6 +2,8 @@
 
 // Renders the Claude step's expressions from .github/workflows/claude.yml.
 const test = require('node:test');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -107,6 +109,32 @@ function render(overrides = {}) {
       env[m[1]] = expand(m[2]);
     }
   }
+  // Run the preceding setup step against a temporary GITHUB_ENV file.
+  const start = text.indexOf('      - name: Disable npm lifecycle scripts' + String.fromCharCode(10));
+  assert.ok(start >= 0, 'missing npm setup step');
+  assert.ok(start < text.indexOf(claudeStep()));
+  const end = text.indexOf(String.fromCharCode(10) + '      - name: ', start + 1);
+  const setup = text.slice(start, end);
+  const condition = setup.split(String.fromCharCode(10)).find((l) => l.startsWith('        if: ')).slice('        if: '.length);
+  const run = setup.split(String.fromCharCode(10)).find((l) => l.startsWith('        run: ')).slice('        run: '.length);
+  assert.equal(condition, 'inputs.npm_ignore_scripts');
+  assert.ok(setup.split(String.fromCharCode(10)).includes('        shell: bash'));
+  if (evaluate(condition, inputs)) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-env-'));
+    try {
+      const file = path.join(dir, 'github-env');
+      fs.writeFileSync(file, '');
+      execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', run], {
+        env: { PATH: process.env.PATH, GITHUB_ENV: file },
+      });
+      for (const line of fs.readFileSync(file, 'utf8').split(String.fromCharCode(10)).filter(Boolean)) {
+        const i = line.indexOf('=');
+        env[line.slice(0, i)] = line.slice(i + 1);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
   return { rendered, env };
 }
 
@@ -133,11 +161,13 @@ test('non-empty extra_allowed_tools is appended with one comma', () => {
   assert.equal(render({ extra_allowed_tools: 'Bash(npm ci)' }).rendered, '--allowedTools "' + BASE + ',Bash(npm ci)"');
 });
 
-test('npm_ignore_scripts disables npm lifecycle scripts only on the Claude step when true', () => {
+test('npm_ignore_scripts sets the npm variable only when true', () => {
   for (const overrides of [{}, { npm_ignore_scripts: false }]) {
-    const value = render(overrides).env.npm_config_ignore_scripts;
-    assert.ok(value === undefined || value === 'false', String(value));
+    const env = render(overrides).env;
+    assert.equal(Object.hasOwn(env, 'npm_config_ignore_scripts'), false);
+    assert.deepEqual(env, {});
   }
   assert.deepEqual(render({ npm_ignore_scripts: true }).env, { npm_config_ignore_scripts: 'true' });
   assert.equal(text.split('npm_config_ignore_scripts').length - 1, 1);
+  assert.ok(!claudeStep().split(String.fromCharCode(10)).includes('        env:'));
 });
